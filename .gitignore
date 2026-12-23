@@ -1,0 +1,5 @@
+bin/
+obj/
+.vs/
+# User accounts and watch progress
+data/

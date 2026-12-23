@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Marvel Marathon</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" type="module"></script>
+</head>
+<body>
+  <main id="auth" class="auth" hidden>
+    <h1>Marvel Marathon</h1>
+    <p>180 films, shows and specials. Keep track of what you have watched.</p>
+    <form id="auth-form">
+      <h2 id="auth-title">Log in</h2>
+      <label>Username
+        <input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="24">
+      </label>
+      <label>Password
+        <input name="password" type="password" autocomplete="current-password" required maxlength="128">
+      </label>
+      <p id="auth-hint" class="hint" hidden>Use at least 8 characters.</p>
+      <p id="auth-error" class="error" role="alert"></p>
+      <button id="auth-submit" class="primary">Log in</button>
+      <button id="auth-toggle" type="button" class="link">New here? Create an account</button>
+    </form>
+  </main>
+
+  <div id="tracker" hidden>
+    <header class="top">
+      <h1>Marvel Marathon</h1>
+      <div class="account">
+        <span id="username"></span>
+        <button id="open-password" class="link">Change password</button>
+        <button id="logout" class="link">Log out</button>
+      </div>
+    </header>
+
+    <main>
+      <section aria-labelledby="summary-title">
+        <h2 id="summary-title" class="sr-only">Summary</h2>
+        <p class="headline"><strong id="total-watched"></strong> <span id="total-detail"></span></p>
+        <div id="summary"></div>
+        <p id="runtime-note" class="hint"></p>
+      </section>
+
+      <section aria-labelledby="list-title">
+        <h2 id="list-title" class="sr-only">Watchlist</h2>
+        <div class="filters">
+          <label>Search <input id="search" type="search" placeholder="Title or year"></label>
+          <label>Collection <select id="filter-collection"><option value="">All collections</option></select></label>
+          <label>Status
+            <select id="filter-status">
+              <option value="">Any status</option>
+              <option>Not watched</option>
+              <option>In progress</option>
+              <option>Watched</option>
+            </select>
+          </label>
+        </div>
+        <div id="list"></div>
+        <p id="empty" hidden>No titles match. <button id="clear-filters" class="link">Clear filters</button></p>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="password-dialog" aria-labelledby="password-title">
+    <form id="password-form">
+      <h2 id="password-title">Change password</h2>
+      <input name="username" autocomplete="username" hidden>
+      <label>Current password <input name="current" type="password" autocomplete="current-password" required maxlength="128"></label>
+      <label>New password <input name="new" type="password" autocomplete="new-password" required minlength="8" maxlength="128"></label>
+      <p class="hint">At least 8 characters. This logs you out on your other devices.</p>
+      <p id="password-error" class="error" role="alert"></p>
+      <div class="actions">
+        <button type="button" id="password-cancel" class="link">Cancel</button>
+        <button class="primary">Change password</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" role="status"></div>
+</body>
+</html>

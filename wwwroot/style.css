@@ -1,0 +1,136 @@
+/* Look: an original comic art board. White board, non-photo-blue guide lines, black ink, spot red and yellow. */
+:root {
+  --board: #f7fafb;
+  --panel: #ffffff;
+  --ink: #15171c;
+  --soft: #55606b;
+  --guide: #a9d6e5;
+  --cell: #d9e6ec;
+  --red: #c8102e;
+  --yellow: #ffc72c;
+  --display: Bahnschrift, "Roboto Condensed", "Arial Narrow", "Helvetica Neue", sans-serif;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0;
+  background: var(--board);
+  color: var(--ink);
+  font: 16px/1.45 system-ui, "Segoe UI", Roboto, sans-serif;
+}
+h1, h2, h3, p { margin: 0; }
+h1, h2, h3, .headline strong { font-family: var(--display); font-stretch: condensed; line-height: 1.1; }
+h1 { font-size: 1.7rem; font-weight: 700; }
+input, select, button { font: inherit; color: inherit; }
+input, select {
+  min-height: 40px;
+  padding: 6px 10px;
+  background: var(--panel);
+  border: 1px solid #7f8d98;
+  border-radius: 3px;
+}
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid #0b7fab; outline-offset: 2px; }
+.primary { min-height: 44px; padding: 8px 18px; border: 0; border-radius: 3px; background: var(--red); color: #fff; font-weight: 600; }
+.primary:hover { background: #a50d26; }
+.primary:disabled { opacity: .6; cursor: wait; }
+.link { min-height: 32px; padding: 4px; border: 0; background: none; text-decoration: underline; text-underline-offset: 3px; }
+.link:hover { color: var(--red); }
+.hint { color: var(--soft); font-size: .9rem; }
+.error { color: #a50d26; font-weight: 600; }
+.error:empty { display: none; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Log in */
+.auth { max-width: 400px; margin: 0 auto; padding: 12vh 20px 40px; }
+.auth h1 { font-size: 3rem; margin-bottom: 8px; }
+form { display: grid; gap: 14px; }
+form label { display: grid; gap: 4px; font-weight: 600; }
+.auth form { margin-top: 28px; padding: 24px; background: var(--panel); border: 2px solid var(--ink); }
+.auth .link { justify-self: start; }
+
+/* Page */
+.top, #tracker > main { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+.top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 24px; padding-block: 18px; }
+.account { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; font-size: .95rem; }
+#username { font-weight: 600; overflow-wrap: anywhere; }
+
+/* Summary: one cell per title */
+.headline { margin: 14px 0 20px; font-size: 1.1rem; }
+.headline strong { font-size: 3.2rem; margin-right: 6px; }
+.strip-row {
+  display: grid;
+  grid-template-columns: 170px 1fr 230px;
+  gap: 6px 20px;
+  align-items: center;
+  padding: 12px 0;
+  border-top: 1px solid var(--guide);
+}
+.strip-row h3 { font-size: 1.15rem; }
+.cells { display: flex; flex-wrap: wrap; gap: 3px; }
+.cells i { width: 11px; height: 18px; background: var(--cell); }
+.cells i[data-status="In progress"] { background: linear-gradient(to top, var(--yellow) 50%, var(--cell) 50%); }
+.cells i[data-status="Watched"] { background: var(--red); }
+.figures { font-size: .9rem; font-variant-numeric: tabular-nums; }
+.figures span { display: block; color: var(--soft); }
+#runtime-note { padding-top: 12px; border-top: 1px solid var(--guide); }
+
+/* Filters */
+.filters {
+  position: sticky; top: 0; z-index: 1;
+  display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 12px;
+  margin: 28px -24px 0; padding: 12px 24px;
+  background: var(--board); border-bottom: 2px solid var(--ink);
+}
+.filters label { display: grid; gap: 3px; font-size: .85rem; font-weight: 600; min-width: 0; }
+.filters input, .filters select { width: 100%; font-size: 1rem; font-weight: 400; }
+#empty { padding: 32px 0; }
+
+/* List */
+#list { padding-bottom: 48px; }
+#list h3 { margin: 30px 0 8px; font-size: 1.5rem; }
+#list ul { margin: 0; padding: 0; list-style: none; }
+.title {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 8px 24px;
+  align-items: center;
+  padding: 9px 0;
+  border-top: 1px solid var(--guide);
+}
+.name { min-width: 0; overflow-wrap: anywhere; }
+.name b { font-weight: 600; }
+.name span { display: block; color: var(--soft); font-size: .88rem; }
+.runtime { display: flex; align-items: center; gap: 6px; font-size: .9rem; color: var(--soft); }
+.runtime input { width: 84px; min-height: 36px; text-align: right; color: var(--ink); }
+.status { display: flex; border: 1px solid var(--ink); border-radius: 3px; overflow: hidden; background: var(--panel); }
+.status button { min-height: 36px; padding: 4px 11px; border: 0; background: none; font-size: .88rem; white-space: nowrap; }
+.status button + button { border-left: 1px solid var(--ink); }
+.status button:hover { background: #e8f3f7; }
+.status button:focus-visible { outline-offset: -3px; }
+.status button[aria-pressed="true"] { background: var(--cell); font-weight: 600; }
+.status button[value="In progress"][aria-pressed="true"] { background: var(--yellow); }
+.status button[value="Watched"][aria-pressed="true"] { background: var(--red); color: #fff; }
+.status button[value="Watched"]:focus-visible { outline-color: var(--ink); }
+
+dialog { width: min(420px, calc(100vw - 32px)); padding: 24px; border: 2px solid var(--ink); color: inherit; }
+dialog::backdrop { background: rgb(21 23 28 / .5); }
+.actions { display: flex; justify-content: end; gap: 16px; }
+#toast {
+  position: fixed; left: 50%; bottom: 20px; translate: -50% 0; z-index: 2;
+  width: max-content; max-width: calc(100vw - 32px); padding: 12px 18px;
+  background: var(--ink); color: #fff; border-radius: 3px;
+}
+#toast:empty { display: none; }
+
+@media (max-width: 760px) {
+  .top, #tracker > main { padding-inline: 16px; }
+  .strip-row { grid-template-columns: 1fr; }
+  .filters { grid-template-columns: 1fr 1fr; margin-inline: -16px; padding-inline: 16px; gap: 8px 12px; }
+  .filters label:first-child { grid-column: 1 / -1; }
+  .title { grid-template-columns: 1fr auto; padding: 12px 0; }
+  .status { grid-column: 1 / -1; }
+  .status button { flex: 1; min-height: 42px; padding-inline: 4px; }
+}
+@media (max-width: 760px) and (max-height: 500px) { .filters { position: static; } }
