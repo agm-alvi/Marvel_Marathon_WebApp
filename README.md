@@ -8,6 +8,8 @@ and specials as Not watched, In progress or Watched. Everything is saved in a SQ
   typical episode length.
 - Durations are fixed. Only the person running the app can change them, in `catalog.json`.
 - Titles are sorted by year within each category.
+- Tick a title to mark it Watched, or press Start to mark it In progress. Every change can be undone for a few seconds.
+- Up next suggests what you have started, then the next titles you have not watched in the selected category.
 - As in the spreadsheet, only titles marked Watched count towards watched hours.
 - The Announced category lists titles that are not out yet, with their release dates. They can't be marked and don't
   count towards totals.

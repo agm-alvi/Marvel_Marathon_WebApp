@@ -1,8 +1,9 @@
-const STATUSES = ["Not watched", "In progress", "Watched"];
 const ANNOUNCED = "Announced"; // Not out yet: shown with a release date, left out of totals.
 const $ = (id) => document.getElementById(id);
 
 let titles = [];
+let collection = ""; // Selected tab. Empty means all.
+let status = ""; // Selected status filter. Empty means any.
 let registering = false;
 let session = 0; // Bumped on login/logout so late responses for a previous user are ignored.
 
@@ -89,6 +90,9 @@ function setRegistering(value) {
 }
 
 $("auth-toggle").onclick = () => setRegistering(!registering);
+$("show-password").onchange = (event) => {
+  $("auth-form").password.type = event.target.checked ? "text" : "password";
+};
 
 $("auth-form").onsubmit = async (event) => {
   event.preventDefault();
@@ -102,8 +106,9 @@ $("auth-form").onsubmit = async (event) => {
     });
     form.reset();
     setRegistering(false);
+    form.password.type = "password";
     session++;
-    clearFilters();
+    resetView();
     await load();
   } catch (error) {
     $("auth-error").textContent = error.message;
@@ -157,13 +162,8 @@ async function load() {
   $("auth").hidden = true;
   $("tracker").hidden = false;
 
-  const select = $("filter-collection");
-  const chosen = select.value;
-  select.replaceChildren(new Option("All collections", ""), ...collections().map((name) => new Option(name)));
-  select.value = chosen;
   fillCompanies();
-  renderSummary();
-  renderList();
+  render();
 }
 
 /** Company options, most titles first, e.g. "Marvel Studios (66)". */
@@ -179,6 +179,8 @@ function fillCompanies() {
 }
 
 const collections = () => [...new Set(titles.map((title) => title.collection))];
+const isReleased = (title) => title.collection !== ANNOUNCED;
+const inTab = (title) => !collection || title.collection === collection;
 
 function element(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
@@ -204,139 +206,244 @@ function totals(group) {
     percent: group.length ? Math.round((watched.length / group.length) * 100) : 0,
     watchedHours: sum(watched),
     remainingHours: sum(group) - sum(watched),
-    missing: group.filter((title) => title.runtime === null).length,
   };
 }
 
-// Missing durations make the hours an undercount, so say so instead of implying nothing is left.
-function describeHours(total) {
-  const hours = `${formatDuration(total.watchedHours)} watched, ${formatDuration(total.remainingHours)} left`;
-  return total.missing ? `${hours} (${total.missing} without a duration)` : hours;
+function render() {
+  renderTabs();
+  renderProgress();
+  renderList();
 }
 
-function renderSummary() {
-  const released = titles.filter((title) => title.collection !== ANNOUNCED);
-  const all = totals(released);
-  $("total-watched").textContent = `${all.watched} of ${all.count}`;
-  $("total-detail").textContent = `watched (${all.percent}%)`;
-  $("total-time").textContent = formatDuration(all.watchedHours);
-  $("time-detail").textContent = `watch time, ${formatDuration(all.remainingHours)} left`;
-  $("running-total").textContent = `${all.watched} of ${all.count} watched, ${formatDuration(all.watchedHours)} in total`;
+/** Everything that changes when a title is marked, apart from the title's own row. */
+function renderProgress() {
+  updateTabs();
+  renderHeadline();
+  renderNext();
+  renderStatuses();
+}
 
-  $("summary").replaceChildren(...collections().filter((name) => name !== ANNOUNCED).map((name) => {
-    const group = released.filter((title) => title.collection === name);
+function renderTabs() {
+  $("tabs").replaceChildren(...["", ...collections()].map((name) => element("button", {
+    type: "button",
+    value: name,
+    onclick: (event) => {
+      collection = name;
+      if (name === ANNOUNCED) status = "";
+      renderProgress();
+      renderList();
+      event.currentTarget.scrollIntoView({ block: "nearest", inline: "center" });
+    },
+  }, element("b", { textContent: name || "All" }), element("span"))));
+}
+
+function updateTabs() {
+  for (const tab of $("tabs").children) {
+    const group = titles.filter((title) => (tab.value ? title.collection === tab.value : isReleased(title)));
     const total = totals(group);
-    const cells = element("div", { className: "cells", ariaHidden: "true" }, ...group.map((title) => {
-      const cell = element("i", { title: `${title.title} (${title.year}): ${title.status}` });
-      cell.dataset.status = title.status;
-      return cell;
-    }));
-    return element("div", { className: "strip-row" },
-      element("h3", { textContent: name }),
-      cells,
-      element("p", { className: "figures" },
-        `${total.watched} of ${total.count} watched (${total.percent}%)`,
-        element("span", { textContent: describeHours(total) })));
-  }));
+    tab.ariaPressed = String(tab.value === collection);
+    tab.lastChild.textContent = tab.value === ANNOUNCED ? `${total.count} coming` : `${total.watched} of ${total.count}`;
+  }
+}
 
+function renderHeadline() {
+  const announced = collection === ANNOUNCED;
+  const group = titles.filter((title) => inTab(title) && (announced || isReleased(title)));
+  const total = totals(group);
+  $("time").hidden = $("strip").hidden = announced;
+  if (announced) {
+    $("total-watched").textContent = total.count;
+    $("total-detail").textContent = "titles on the way. You can mark them once they are out.";
+    $("running-total").textContent = `${total.count} titles on the way`;
+    return;
+  }
+
+  $("total-watched").textContent = `${total.watched} of ${total.count}`;
+  $("total-detail").textContent = `watched (${total.percent}%)`;
+  $("total-time").textContent = formatDuration(total.watchedHours);
+  $("time-detail").textContent = `watched, ${formatDuration(total.remainingHours)} to go`;
+  $("running-total").textContent =
+    `${collection || "All titles"}: ${total.watched} of ${total.count} watched, ${formatDuration(total.watchedHours)}`;
+  $("strip").replaceChildren(...group.map((title) => {
+    const cell = element("i", { title: `${title.title} (${title.year}): ${title.status}` });
+    cell.dataset.status = title.status;
+    return cell;
+  }));
+}
+
+/** Titles already started come first, then the next ones not watched yet. */
+function renderNext() {
+  const hadFocus = $("next-list").contains(document.activeElement);
+  const group = titles.filter((title) => inTab(title) && isReleased(title));
+  const next = ["In progress", "Not watched"]
+    .flatMap((value) => group.filter((title) => title.status === value))
+    .slice(0, 3);
+  $("next").hidden = next.length === 0;
+  $("next-list").replaceChildren(...next.map((title) => element("li", {},
+    element("b", { textContent: title.title }),
+    element("span", { textContent: [title.status === "In progress" && "In progress", title.year, describeLength(title)].filter(Boolean).join(", ") }),
+    element("button", {
+      type: "button",
+      className: "primary",
+      textContent: "Mark watched",
+      ariaLabel: `Mark ${title.title} watched`,
+      onclick: () => mark(title, "Watched"),
+    }))));
+  if (hadFocus) $("next-list").querySelector("button")?.focus();
+}
+
+function renderStatuses() {
+  const group = titles.filter((title) => inTab(title) && isReleased(title));
+  const focused = document.activeElement?.closest("#statuses button")?.value;
+  $("statuses").hidden = collection === ANNOUNCED;
+  $("statuses").replaceChildren(...["", "Not watched", "In progress", "Watched"].map((value) => element("button", {
+    type: "button",
+    value,
+    ariaPressed: String(value === status),
+    textContent: value ? `${value} ${group.filter((title) => title.status === value).length}` : "Any",
+    onclick: () => {
+      status = value;
+      renderStatuses();
+      renderList();
+    },
+  })));
+  if (focused !== undefined) [...$("statuses").children].find((button) => button.value === focused).focus();
 }
 
 function renderList() {
   const search = $("search").value.trim().toLowerCase();
-  const collection = $("filter-collection").value;
   const company = $("filter-company").value;
-  const status = $("filter-status").value;
   const visible = titles.filter((title) =>
-    (!collection || title.collection === collection)
+    inTab(title)
     && (!company || title.companies.includes(company))
     && (!status || title.status === status)
-    && `${title.title} ${title.collection === ANNOUNCED ? title.release ?? "" : title.year} ${title.companies.join(" ")}`.toLowerCase().includes(search));
+    && `${title.title} ${isReleased(title) ? title.year : title.release ?? ""} ${title.companies.join(" ")}`.toLowerCase().includes(search));
 
   $("list").replaceChildren(...collections().flatMap((name) => {
     const group = visible.filter((title) => title.collection === name);
     return group.length
-      ? [element("h3", { textContent: name }), element("ul", {}, ...group.map(renderTitle))]
+      ? [element("h3", { textContent: name, className: collection ? "sr-only" : "" }), element("ul", {}, ...group.map(renderTitle))]
       : [];
   }));
   $("empty").hidden = visible.length > 0;
+  $("empty-text").textContent = `Nothing matches${collection ? ` in ${collection}` : ""}.`;
 }
 
 /** Turns "2027-12-17", "2027-10", "2027" or null into words. */
 function describeRelease(release) {
-  if (!release) return "No release date yet";
+  if (!release) return "No date yet";
   const [year, month, day] = release.split("-").map(Number);
-  if (!month) return `Due ${year}`;
+  if (!month) return String(year);
   const date = new Date(year, month - 1, day ?? 1);
-  return `Due ${date.toLocaleDateString(undefined, { year: "numeric", month: "long", day: day && "numeric" })}`;
+  return date.toLocaleDateString(undefined, { year: "numeric", month: "long", day: day && "numeric" });
+}
+
+const describeLength = (title) => (title.runtime === null ? "" : formatDuration(title.runtime));
+
+function describeCompanies(companies) {
+  const line = element("span", { textContent: companies.slice(0, 2).join(", ") });
+  if (companies.length > 2) {
+    line.append(" ", element("button", {
+      type: "button",
+      className: "link",
+      textContent: `and ${companies.length - 2} more`,
+      onclick: () => (line.textContent = companies.join(", ")),
+    }));
+  }
+  return line;
 }
 
 function describeTitle(title) {
-  const facts = title.collection === ANNOUNCED ? [title.format] : [title.year, title.format];
+  const facts = [title.format];
+  if (isReleased(title)) facts.unshift(title.year);
   if (title.seasons) facts.push(`${title.seasons} ${title.seasons === 1 ? "season" : "seasons"}`);
   return element("div", { className: "name" },
     element("b", { textContent: title.title }),
     element("span", { textContent: facts.join(", ") }),
-    element("span", { textContent: title.companies.join(", ") }));
+    describeCompanies(title.companies));
 }
 
 function renderTitle(title) {
-  if (title.collection === ANNOUNCED) {
-    return element("li", { className: "title" }, describeTitle(title),
+  if (!isReleased(title)) {
+    return element("li", { className: "title announced" }, describeTitle(title),
       element("span", { className: "release", textContent: describeRelease(title.release) }));
   }
 
-  const status = element("div", { className: "status", role: "group", ariaLabel: `Status of ${title.title}` },
-    ...STATUSES.map((value) => element("button", {
-      type: "button",
-      value,
-      textContent: value,
-      onclick: () => {
-        if (title.status !== value) saveStatus(title, value);
-      },
-    })));
-
   title.row = element("li", { className: "title" },
+    element("button", {
+      type: "button",
+      className: "tick",
+      ariaLabel: `Watched: ${title.title}`,
+      onclick: () => mark(title, title.status === "Watched" ? "Not watched" : "Watched"),
+    }),
     describeTitle(title),
-    element("span", { className: "duration", textContent: title.runtime === null ? "" : formatDuration(title.runtime) }),
-    status);
+    element("span", { className: "duration", textContent: describeLength(title) }),
+    element("button", {
+      type: "button",
+      className: "progress",
+      onclick: () => mark(title, title.status === "In progress" ? "Not watched" : "In progress"),
+    }));
   updateRow(title);
   return title.row;
 }
 
 function updateRow(title) {
-  for (const button of title.row.querySelectorAll(".status button")) {
-    button.ariaPressed = String(button.value === title.status);
-  }
+  title.row.dataset.status = title.status;
+  title.row.querySelector(".tick").ariaPressed = String(title.status === "Watched");
+  const started = title.status === "In progress";
+  const progress = title.row.querySelector(".progress");
+  progress.textContent = started ? "In progress" : "Start";
+  progress.ariaLabel = started ? `In progress: ${title.title}. Set back to not watched` : `Start ${title.title}`;
+}
+
+/** Saves a new status and offers to undo it. */
+function mark(title, value) {
+  const previous = title.status;
+  saveStatus(title, value);
+  const messages = {
+    "Watched": `${title.title}: watched, ${describeLength(title)} added`,
+    "In progress": `${title.title}: in progress`,
+    "Not watched": `${title.title}: back to not watched`,
+  };
+  toast(messages[value], () => saveStatus(title, previous));
 }
 
 // Updates in place: a row stays put after a change even if it no longer matches the status filter.
 function refreshTitle(title) {
   if (title.row) updateRow(title);
-  renderSummary();
+  renderProgress();
 }
 
-function clearFilters() {
-  $("search").value = $("filter-collection").value = $("filter-company").value = $("filter-status").value = "";
+function resetView() {
+  collection = status = $("search").value = $("filter-company").value = "";
 }
 
 $("search").oninput = renderList;
-$("filter-collection").onchange = renderList;
 $("filter-company").onchange = renderList;
-$("filter-status").onchange = renderList;
 $("clear-filters").onclick = () => {
-  clearFilters();
-  renderList();
+  resetView();
+  render();
   $("search").focus();
 };
 
 let toastTimer;
-function toast(message) {
-  $("toast").textContent = message;
+function toast(message, undo) {
+  $("toast-text").textContent = message;
+  $("toast-undo").hidden = !undo;
+  $("toast-undo").onclick = () => {
+    undo();
+    hideToast();
+  };
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => ($("toast").textContent = ""), 6000);
+  toastTimer = setTimeout(hideToast, 6000);
 }
 
-// Keep the total in view while the summary is scrolled away.
+function hideToast() {
+  $("toast-text").textContent = "";
+  $("toast-undo").hidden = true;
+}
+
+// Keep the total in view while the headline is scrolled away.
 new IntersectionObserver(([entry]) => {
   $("running-total").hidden = entry.isIntersecting;
 }).observe($("headline"));

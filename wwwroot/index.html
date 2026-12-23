@@ -20,6 +20,7 @@
       <label>Password
         <input name="password" type="password" autocomplete="current-password" required maxlength="128">
       </label>
+      <label class="check"><input id="show-password" type="checkbox"> Show password</label>
       <p id="auth-hint" class="hint" hidden>Use at least 8 characters.</p>
       <p id="auth-error" class="error" role="alert"></p>
       <button id="auth-submit" class="primary">Log in</button>
@@ -37,34 +38,33 @@
       </div>
     </header>
 
+    <nav aria-label="Categories"><div id="tabs"></div></nav>
+
     <main>
       <section aria-labelledby="summary-title">
-        <h2 id="summary-title" class="sr-only">Summary</h2>
+        <h2 id="summary-title" class="sr-only">Progress</h2>
         <div id="headline">
           <p><strong id="total-watched"></strong> <span id="total-detail"></span></p>
-          <p><strong id="total-time"></strong> <span id="time-detail"></span></p>
+          <p id="time"><strong id="total-time"></strong> <span id="time-detail"></span></p>
         </div>
-        <div id="summary"></div>
-        <p id="duration-note" class="hint">Show durations are estimates: episodes times typical episode length.</p>
+        <div id="strip" aria-hidden="true"></div>
+      </section>
+
+      <section id="next" aria-labelledby="next-title">
+        <h2 id="next-title">Up next</h2>
+        <ul id="next-list"></ul>
       </section>
 
       <section aria-labelledby="list-title">
-        <h2 id="list-title" class="sr-only">Watchlist</h2>
-        <div class="filters">
-          <label>Search <input id="search" type="search" placeholder="Title, year or company"></label>
-          <label>Collection <select id="filter-collection"><option value="">All collections</option></select></label>
-          <label>Status
-            <select id="filter-status">
-              <option value="">Any status</option>
-              <option>Not watched</option>
-              <option>In progress</option>
-              <option>Watched</option>
-            </select>
-          </label>
-          <label>Production company <select id="filter-company"></select></label>
+        <h2 id="list-title" class="sr-only">Titles</h2>
+        <div class="toolbar">
+          <input id="search" type="search" placeholder="Search title, year or company" aria-label="Search title, year or company">
+          <div id="statuses" role="group" aria-label="Filter by status"></div>
+          <select id="filter-company" aria-label="Filter by production company"></select>
         </div>
         <div id="list"></div>
-        <p id="empty" hidden>No titles match. <button id="clear-filters" class="link">Clear filters</button></p>
+        <p id="empty" hidden><span id="empty-text"></span> <button id="clear-filters" class="link">Show all titles</button></p>
+        <p id="duration-note" class="hint">Show lengths are estimates: episodes times typical episode length.</p>
       </section>
       <p id="running-total" hidden></p>
     </main>
@@ -85,6 +85,6 @@
     </form>
   </dialog>
 
-  <div id="toast" role="status"></div>
+  <div id="toast" role="status"><span id="toast-text"></span><button id="toast-undo" hidden>Undo</button></div>
 </body>
 </html>
