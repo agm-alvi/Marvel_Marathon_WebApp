@@ -1,4 +1,5 @@
 const STATUSES = ["Not watched", "In progress", "Watched"];
+const ANNOUNCED = "Announced"; // Not out yet: shown with a release date, left out of totals.
 const $ = (id) => document.getElementById(id);
 
 let titles = [];
@@ -211,13 +212,14 @@ function describeHours(total) {
 }
 
 function renderSummary() {
-  const all = totals(titles);
+  const released = titles.filter((title) => title.collection !== ANNOUNCED);
+  const all = totals(released);
   $("total-watched").textContent = `${all.watched} of ${all.count}`;
   $("total-detail").textContent =
     `watched (${all.percent}%). ${describeHours(all)}.`;
 
-  $("summary").replaceChildren(...collections().map((name) => {
-    const group = titles.filter((title) => title.collection === name);
+  $("summary").replaceChildren(...collections().filter((name) => name !== ANNOUNCED).map((name) => {
+    const group = released.filter((title) => title.collection === name);
     const total = totals(group);
     const cells = element("div", { className: "cells", ariaHidden: "true" }, ...group.map((title) => {
       const cell = element("i", { title: `${title.title} (${title.year}): ${title.status}` });
@@ -246,7 +248,7 @@ function renderList() {
     (!collection || title.collection === collection)
     && (!company || title.companies.includes(company))
     && (!status || title.status === status)
-    && `${title.title} ${title.year} ${title.companies.join(" ")}`.toLowerCase().includes(search));
+    && `${title.title} ${title.collection === ANNOUNCED ? title.release ?? "" : title.year} ${title.companies.join(" ")}`.toLowerCase().includes(search));
 
   $("list").replaceChildren(...collections().flatMap((name) => {
     const group = visible.filter((title) => title.collection === name);
@@ -257,7 +259,30 @@ function renderList() {
   $("empty").hidden = visible.length > 0;
 }
 
+/** Turns "2027-12-17", "2027-10", "2027" or null into words. */
+function describeRelease(release) {
+  if (!release) return "No release date yet";
+  const [year, month, day] = release.split("-").map(Number);
+  if (!month) return `Due ${year}`;
+  const date = new Date(year, month - 1, day ?? 1);
+  return `Due ${date.toLocaleDateString(undefined, { year: "numeric", month: "long", day: day && "numeric" })}`;
+}
+
+function describeTitle(title) {
+  const facts = title.collection === ANNOUNCED ? [title.format] : [title.year, title.format];
+  if (title.seasons) facts.push(`${title.seasons} ${title.seasons === 1 ? "season" : "seasons"}`);
+  return element("div", { className: "name" },
+    element("b", { textContent: title.title }),
+    element("span", { textContent: facts.join(", ") }),
+    element("span", { textContent: title.companies.join(", ") }));
+}
+
 function renderTitle(title) {
+  if (title.collection === ANNOUNCED) {
+    return element("li", { className: "title" }, describeTitle(title),
+      element("span", { className: "release", textContent: describeRelease(title.release) }));
+  }
+
   const status = element("div", { className: "status", role: "group", ariaLabel: `Status of ${title.title}` },
     ...STATUSES.map((value) => element("button", {
       type: "button",
@@ -284,10 +309,7 @@ function renderTitle(title) {
   });
 
   title.row = element("li", { className: "title" },
-    element("div", { className: "name" },
-      element("b", { textContent: title.title }),
-      element("span", { textContent: `${title.year}, ${title.format}` }),
-      element("span", { textContent: title.companies.join(", ") })),
+    describeTitle(title),
     element("label", { className: "runtime" }, input, "hrs"),
     status);
   updateRow(title);

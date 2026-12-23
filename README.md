@@ -1,13 +1,16 @@
 # Marvel Marathon
 
-A web version of `Marvel_Watch_Tracker.xlsx`. Each person creates an account and marks 180 Marvel films,
-shows and specials as Not watched, In progress or Watched. Everything is saved in a SQLite database.
+A web version of `Marvel_Watch_Tracker.xlsx`. Each person creates an account and marks Marvel films, shows
+and specials as Not watched, In progress or Watched. Everything is saved in a SQLite database.
 
 - Watch status is private to each account.
 - Runtimes are shared: when one person adds a runtime, everyone's hours use it. Type `2.1`, `2h 6m` or `126m`.
 - As in the spreadsheet, only titles marked Watched count towards watched hours.
 
-- Production companies come from each title's Wikipedia page (December 2026).
+- The Announced category lists titles that are not out yet, with their release dates. They can't be marked and don't
+  count towards totals.
+- Shows list how many seasons are out.
+- Production companies, seasons and release dates come from each title's Wikipedia page (December 2026).
 
 ## Run it
 
@@ -60,7 +63,14 @@ dotnet run -- reset-password <username>
 
 On a container host, open a shell in the running service and use `dotnet MarvelMarathon.dll reset-password <username>`.
 
-## Add titles
+## Update the catalog
 
-Add a line to `catalog.json`, including its `companies` list, and restart. Existing progress is kept. Changing a listed title's name, year or
-collection creates a new entry instead of renaming the old one, and removing a line does not delete the title.
+Edit `catalog.json` and restart. Nothing updates by itself, so do this when a title comes out or a show gets a new season.
+
+- **New season:** change the show's `seasons` number.
+- **Announced title comes out:** change its `collection`, for example to `MCU Movies`, and replace `release` with `year`.
+- **New announcement:** add a line with `"collection": "Announced"`. `release` can be `"2027"`, `"2027-10"`, `"2027-12-17"`
+  or left out.
+
+Progress is kept. Renaming a released title, or changing its year or collection, creates a new entry instead of updating
+the old one, and removing its line does not delete it. Announced titles have no such limits.

@@ -104,6 +104,7 @@ form label { display: grid; gap: 4px; font-weight: 600; }
 .name span { display: block; color: var(--soft); font-size: .88rem; }
 .runtime { display: flex; align-items: center; gap: 6px; font-size: .9rem; color: var(--soft); }
 .runtime input { width: 84px; min-height: 36px; text-align: right; color: var(--ink); }
+.release { grid-column: 2 / -1; font-weight: 600; }
 .status { display: flex; border: 1px solid var(--ink); border-radius: 3px; overflow: hidden; background: var(--panel); }
 .status button { min-height: 36px; padding: 4px 11px; border: 0; background: none; font-size: .88rem; white-space: nowrap; }
 .status button + button { border-left: 1px solid var(--ink); }
@@ -130,6 +131,6 @@ dialog::backdrop { background: rgb(21 23 28 / .5); }
   .filters { position: static; grid-template-columns: 1fr 1fr; margin-inline: -16px; padding-inline: 16px; gap: 8px 12px; }
   .filters label:first-child, .filters label:last-child { grid-column: 1 / -1; }
   .title { grid-template-columns: 1fr auto; padding: 12px 0; }
-  .status { grid-column: 1 / -1; }
+  .status, .release { grid-column: 1 / -1; }
   .status button { flex: 1; min-height: 42px; padding-inline: 4px; }
 }
