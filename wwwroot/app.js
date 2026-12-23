@@ -1,4 +1,13 @@
 const ANNOUNCED = "Announced"; // Not out yet: shown with a release date, left out of totals.
+// Label, value to sort by, and direction. Titles arrive from the server oldest first.
+const SORTS = {
+  "year-asc": ["Oldest first", (title) => (isReleased(title) ? title.year : title.release), 1],
+  "year-desc": ["Newest first", (title) => (isReleased(title) ? title.year : title.release), -1],
+  "name-asc": ["Name A to Z", (title) => title.title, 1],
+  "name-desc": ["Name Z to A", (title) => title.title, -1],
+  "length-asc": ["Shortest first", (title) => title.runtime, 1],
+  "length-desc": ["Longest first", (title) => title.runtime, -1],
+};
 const $ = (id) => document.getElementById(id);
 
 let titles = [];
@@ -310,6 +319,18 @@ function renderStatuses() {
   if (focused !== undefined) [...$("statuses").children].find((button) => button.value === focused).focus();
 }
 
+/** Sorts one category. Titles without a value, such as no release date, go last in either direction. */
+function sortTitles(group) {
+  const [, valueOf, direction] = SORTS[$("sort").value];
+  if (group.every((title) => valueOf(title) === null)) return group; // Announced titles have no length.
+  const ordered = direction < 0 ? group.toReversed() : [...group]; // Ties follow the direction too.
+  return ordered.sort((a, b) => {
+    const [x, y] = [valueOf(a), valueOf(b)];
+    if (x === null || y === null) return (x === null) - (y === null);
+    return direction * (typeof x === "string" ? x.localeCompare(y, undefined, { numeric: true }) : x - y);
+  });
+}
+
 function renderList() {
   const search = $("search").value.trim().toLowerCase();
   const company = $("filter-company").value;
@@ -320,7 +341,7 @@ function renderList() {
     && `${title.title} ${isReleased(title) ? title.year : title.release ?? ""} ${title.companies.join(" ")}`.toLowerCase().includes(search));
 
   $("list").replaceChildren(...collections().flatMap((name) => {
-    const group = visible.filter((title) => title.collection === name);
+    const group = sortTitles(visible.filter((title) => title.collection === name));
     return group.length
       ? [element("h3", { textContent: name, className: collection ? "sr-only" : "" }), element("ul", {}, ...group.map(renderTitle))]
       : [];
@@ -420,6 +441,12 @@ function resetView() {
 
 $("search").oninput = renderList;
 $("filter-company").onchange = renderList;
+$("sort").append(...Object.entries(SORTS).map(([value, [label]]) => new Option(label, value)));
+$("sort").value = localStorage.getItem("sort") in SORTS ? localStorage.getItem("sort") : "year-asc";
+$("sort").onchange = () => {
+  localStorage.setItem("sort", $("sort").value);
+  renderList();
+};
 $("clear-filters").onclick = () => {
   resetView();
   render();

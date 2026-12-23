@@ -97,12 +97,11 @@ nav { border-bottom: 2px solid var(--ink); }
 /* Search and filters */
 .toolbar {
   position: sticky; top: 0; z-index: 1;
-  display: grid; grid-template-columns: 1fr auto 210px; gap: 12px;
+  display: grid; grid-template-columns: 1fr auto 165px 150px; gap: 12px;
   margin: 28px -24px 0; padding: 12px 24px;
   background: var(--board); border-bottom: 1px solid var(--guide);
 }
 .toolbar input, .toolbar select { width: 100%; min-width: 0; min-height: 44px; }
-.toolbar select { grid-column: -2 / -1; }
 #statuses { display: flex; border: 1px solid #7f8d98; border-radius: 3px; overflow: hidden; background: var(--panel); }
 #statuses button { padding: 4px 12px; border: 0; background: none; font-size: .92rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
 #statuses button + button { border-left: 1px solid #7f8d98; }
@@ -157,7 +156,7 @@ dialog::backdrop { background: rgb(21 23 28 / .5); }
 #toast button { flex: none; min-height: 36px; padding: 4px 10px; border: 0; background: none; color: var(--yellow); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 
 @media (max-width: 960px) {
-  .toolbar { grid-template-columns: 1fr 210px; }
+  .toolbar { grid-template-columns: 1fr 190px 160px; }
   #statuses { grid-column: 1 / -1; grid-row: 2; }
   #statuses button { flex: 1; min-height: 42px; }
 }
@@ -173,8 +172,8 @@ dialog::backdrop { background: rgb(21 23 28 / .5); }
   #next-list li + li { border-top: 1px solid var(--guide); }
   #next-list span { margin: 0; }
   #next-list button { grid-area: 1 / 2 / 3 / 3; margin: 0; padding-inline: 12px; }
-  .toolbar { position: static; grid-template-columns: 1fr; margin-inline: -16px; padding-inline: 16px; }
-  .toolbar select { grid-column: auto; }
+  .toolbar { position: static; grid-template-columns: 1fr 1fr; margin-inline: -16px; padding-inline: 16px; }
+  .toolbar input { grid-column: 1 / -1; }
   #statuses { grid-row: auto; }
   #statuses button { padding-inline: 4px; font-size: .82rem; }
   .title { grid-template-columns: 44px 1fr auto; gap: 4px 12px; }

@@ -7,7 +7,7 @@ and specials as Not watched, In progress or Watched. Everything is saved in a SQ
 - Marking a title Watched adds its duration to your total watch time. Show durations are estimates: episodes times
   typical episode length.
 - Durations are fixed. Only the person running the app can change them, in `catalog.json`.
-- Titles are sorted by year within each category.
+- Titles can be sorted by year, name or length within each category. The choice is remembered on that device.
 - Tick a title to mark it Watched, or press Start to mark it In progress. Every change can be undone for a few seconds.
 - Up next suggests what you have started, then the next titles you have not watched in the selected category.
 - As in the spreadsheet, only titles marked Watched count towards watched hours.
