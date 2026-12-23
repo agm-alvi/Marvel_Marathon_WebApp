@@ -126,12 +126,6 @@ api.MapPut("/titles/{id:long}/status", (long id, StatusUpdate body, ClaimsPrinci
     return db.SetStatus(UserId(me), id, body.Status!) ? Results.NoContent() : Error(404, "Title not found.");
 });
 
-api.MapPut("/titles/{id:long}/runtime", (long id, RuntimeUpdate body) =>
-{
-    if (body.Hours is <= 0 or > 2000) return Error(400, "Runtime must be more than 0 and at most 2000 hours.");
-    return db.SetRuntime(id, body.Hours) ? Results.NoContent() : Error(404, "Title not found.");
-});
-
 api.MapPost("/password", async (PasswordChange body, ClaimsPrincipal me, HttpContext http) =>
 {
     var user = db.FindUser(UserId(me))!;
@@ -168,5 +162,4 @@ static Task SignIn(HttpContext http, User user)
 
 record Credentials(string? Username, string? Password);
 record StatusUpdate(string? Status);
-record RuntimeUpdate(double? Hours);
 record PasswordChange(string? Current, string? New);

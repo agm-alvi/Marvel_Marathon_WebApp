@@ -2,7 +2,8 @@ using System.Text.Json;
 using Microsoft.Data.Sqlite;
 
 /// <summary>Released titles have a Year. Announced ones may have a Release date instead: "2027", "2027-10" or "2027-12-17".</summary>
-record CatalogEntry(string Collection, string Title, int Year, string Format, string[] Companies, int? Seasons, string? Release);
+record CatalogEntry(string Collection, string Title, int Year, string Format, string[] Companies, int? Seasons, int? Minutes,
+    string? Release);
 record User(long Id, string Username, string PasswordHash, string Stamp);
 record TitleRow(long Id, string Collection, string Title, int Year, string Format, double? Runtime, string? Status, string[] Companies,
     int? Seasons, string? Release);
@@ -62,7 +63,6 @@ class Database(string path)
                 year          INTEGER NOT NULL,
                 format        TEXT NOT NULL,
                 position      INTEGER NOT NULL,
-                runtime_hours REAL,
                 UNIQUE (collection, title, year)
             );
             CREATE TABLE IF NOT EXISTS companies (
@@ -86,6 +86,7 @@ class Database(string path)
 
         AddColumnIfMissing("titles", "seasons", "INTEGER");
         AddColumnIfMissing("titles", "release", "TEXT");
+        AddColumnIfMissing("titles", "minutes", "INTEGER");
 
         var catalog = JsonSerializer.Deserialize<CatalogEntry[]>(File.ReadAllText(catalogPath), JsonSerializerOptions.Web)!;
         using var connection = Open();
@@ -98,16 +99,16 @@ class Database(string path)
         {
             var entry = catalog[i];
             using var command = Command(connection, """
-                INSERT INTO titles (collection, title, year, format, position, seasons, release)
-                VALUES ($collection, $title, $year, $format, $position, $seasons, $release)
+                INSERT INTO titles (collection, title, year, format, position, seasons, minutes, release)
+                VALUES ($collection, $title, $year, $format, $position, $seasons, $minutes, $release)
                 ON CONFLICT (collection, title, year)
                 DO UPDATE SET format = excluded.format, position = excluded.position,
-                              seasons = excluded.seasons, release = excluded.release
+                              seasons = excluded.seasons, minutes = excluded.minutes, release = excluded.release
                 RETURNING id
                 """,
                 ("$collection", entry.Collection), ("$title", entry.Title), ("$year", entry.Year),
                 ("$format", entry.Format), ("$position", i),
-                ("$seasons", entry.Seasons), ("$release", entry.Release));
+                ("$seasons", entry.Seasons), ("$minutes", entry.Minutes), ("$release", entry.Release));
             command.Transaction = transaction;
             SetCompanies(connection, transaction, (long)command.ExecuteScalar()!, entry.Companies);
         }
@@ -173,11 +174,12 @@ class Database(string path)
 
     static string NewStamp() => Guid.NewGuid().ToString("N");
 
+    /// <summary>Collections keep their catalog order; titles inside each are sorted by year.</summary>
     public List<TitleRow> GetWatchlist(long userId)
     {
         using var connection = Open();
         using var command = Command(connection, """
-            SELECT t.id, t.collection, t.title, t.year, t.format, t.runtime_hours,
+            SELECT t.id, t.collection, t.title, t.year, t.format, t.minutes / 60.0,
                    CASE WHEN t.collection <> $announced THEN COALESCE(p.status, $default) END,
                    (SELECT json_group_array(c.name ORDER BY tc.position)
                     FROM title_companies tc JOIN companies c ON c.id = tc.company_id
@@ -185,7 +187,7 @@ class Database(string path)
                    t.seasons, t.release
             FROM titles t
             LEFT JOIN progress p ON p.title_id = t.id AND p.user_id = $user
-            ORDER BY t.position
+            ORDER BY MIN(t.position) OVER (PARTITION BY t.collection), t.year, t.position
             """, ("$user", userId), ("$default", DefaultStatus), ("$announced", Announced));
         using var reader = command.ExecuteReader();
         var rows = new List<TitleRow>();
@@ -205,9 +207,4 @@ class Database(string path)
         SELECT $user, id, $status FROM titles WHERE id = $title AND collection <> $announced
         ON CONFLICT (user_id, title_id) DO UPDATE SET status = excluded.status, updated_at = CURRENT_TIMESTAMP
         """, ("$user", userId), ("$title", titleId), ("$status", status), ("$announced", Announced)) == 1;
-
-    /// <summary>Runtimes are facts about the title, so they are shared by all users.</summary>
-    public bool SetRuntime(long titleId, double? hours) =>
-        Execute("UPDATE titles SET runtime_hours = $hours WHERE id = $id AND collection <> $announced",
-            ("$hours", hours), ("$id", titleId), ("$announced", Announced)) == 1;
 }

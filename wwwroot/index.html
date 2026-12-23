@@ -40,9 +40,12 @@
     <main>
       <section aria-labelledby="summary-title">
         <h2 id="summary-title" class="sr-only">Summary</h2>
-        <p class="headline"><strong id="total-watched"></strong> <span id="total-detail"></span></p>
+        <div id="headline">
+          <p><strong id="total-watched"></strong> <span id="total-detail"></span></p>
+          <p><strong id="total-time"></strong> <span id="time-detail"></span></p>
+        </div>
         <div id="summary"></div>
-        <p id="runtime-note" class="hint"></p>
+        <p id="duration-note" class="hint">Show durations are estimates: episodes times typical episode length.</p>
       </section>
 
       <section aria-labelledby="list-title">
@@ -63,6 +66,7 @@
         <div id="list"></div>
         <p id="empty" hidden>No titles match. <button id="clear-filters" class="link">Clear filters</button></p>
       </section>
+      <p id="running-total" hidden></p>
     </main>
   </div>
 

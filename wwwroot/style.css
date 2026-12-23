@@ -20,7 +20,7 @@ body {
   font: 16px/1.45 system-ui, "Segoe UI", Roboto, sans-serif;
 }
 h1, h2, h3, p { margin: 0; }
-h1, h2, h3, .headline strong { font-family: var(--display); font-stretch: condensed; line-height: 1.1; }
+h1, h2, h3, #headline strong { font-family: var(--display); font-stretch: condensed; line-height: 1.1; }
 h1 { font-size: 1.7rem; font-weight: 700; }
 input, select, button { font: inherit; color: inherit; }
 input, select {
@@ -57,8 +57,13 @@ form label { display: grid; gap: 4px; font-weight: 600; }
 #username { font-weight: 600; overflow-wrap: anywhere; }
 
 /* Summary: one cell per title */
-.headline { margin: 14px 0 20px; font-size: 1.1rem; }
-.headline strong { font-size: 3.2rem; margin-right: 6px; }
+#headline { display: flex; flex-wrap: wrap; gap: 4px 56px; margin: 14px 0 20px; font-size: 1.1rem; }
+#headline strong { font-size: 3.2rem; margin-right: 6px; }
+#running-total {
+  position: sticky; bottom: 0; z-index: 1;
+  margin: 0 -24px; padding: 10px 24px;
+  background: var(--ink); color: #fff; font-weight: 600; font-variant-numeric: tabular-nums;
+}
 .strip-row {
   display: grid;
   grid-template-columns: 170px 1fr 230px;
@@ -74,7 +79,7 @@ form label { display: grid; gap: 4px; font-weight: 600; }
 .cells i[data-status="Watched"] { background: var(--red); }
 .figures { font-size: .9rem; font-variant-numeric: tabular-nums; }
 .figures span { display: block; color: var(--soft); }
-#runtime-note { padding-top: 12px; border-top: 1px solid var(--guide); }
+#duration-note { padding-top: 12px; border-top: 1px solid var(--guide); }
 
 /* Filters */
 .filters {
@@ -102,8 +107,7 @@ form label { display: grid; gap: 4px; font-weight: 600; }
 .name { min-width: 0; overflow-wrap: anywhere; }
 .name b { font-weight: 600; }
 .name span { display: block; color: var(--soft); font-size: .88rem; }
-.runtime { display: flex; align-items: center; gap: 6px; font-size: .9rem; color: var(--soft); }
-.runtime input { width: 84px; min-height: 36px; text-align: right; color: var(--ink); }
+.duration { font-variant-numeric: tabular-nums; }
 .release { grid-column: 2 / -1; font-weight: 600; }
 .status { display: flex; border: 1px solid var(--ink); border-radius: 3px; overflow: hidden; background: var(--panel); }
 .status button { min-height: 36px; padding: 4px 11px; border: 0; background: none; font-size: .88rem; white-space: nowrap; }
@@ -119,7 +123,7 @@ dialog { width: min(420px, calc(100vw - 32px)); padding: 24px; border: 2px solid
 dialog::backdrop { background: rgb(21 23 28 / .5); }
 .actions { display: flex; justify-content: end; gap: 16px; }
 #toast {
-  position: fixed; left: 50%; bottom: 20px; translate: -50% 0; z-index: 2;
+  position: fixed; left: 50%; bottom: 60px; translate: -50% 0; z-index: 2;
   width: max-content; max-width: calc(100vw - 32px); padding: 12px 18px;
   background: var(--ink); color: #fff; border-radius: 3px;
 }
@@ -128,6 +132,7 @@ dialog::backdrop { background: rgb(21 23 28 / .5); }
 @media (max-width: 760px) {
   .top, #tracker > main { padding-inline: 16px; }
   .strip-row { grid-template-columns: 1fr; }
+  #running-total { margin-inline: -16px; padding-inline: 16px; }
   .filters { position: static; grid-template-columns: 1fr 1fr; margin-inline: -16px; padding-inline: 16px; gap: 8px 12px; }
   .filters label:first-child, .filters label:last-child { grid-column: 1 / -1; }
   .title { grid-template-columns: 1fr auto; padding: 12px 0; }

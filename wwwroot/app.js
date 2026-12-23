@@ -39,23 +39,23 @@ let queue = Promise.resolve();
 let pending = 0;
 let edits = 0;
 
-function save(title, field, value, path, body) {
+function saveStatus(title, status) {
   const startedIn = session;
-  title[field] = value;
-  const ticket = (title.latest[field] = ++edits);
+  title.status = status;
+  const ticket = (title.latestEdit = ++edits);
   pending++;
   refreshTitle(title);
   queue = queue.then(async () => {
     try {
       if (startedIn !== session) return;
-      await api("PUT", path, body);
-      title.saved[field] = value;
+      await api("PUT", `titles/${title.id}/status`, { status });
+      title.savedStatus = status;
     } catch (error) {
       if (startedIn !== session) return;
       if (error.status === 401) return showAuth("Your session ended. Log in again.");
-      // Undo only if the user hasn't changed the same field again since.
-      if (title.latest[field] === ticket) {
-        title[field] = title.saved[field];
+      // Undo only if the user hasn't changed this title again since.
+      if (title.latestEdit === ticket) {
+        title.status = title.savedStatus;
         refreshTitle(title);
       }
       toast(`${title.title} was not saved. ${error.message}`);
@@ -152,10 +152,7 @@ async function load() {
   // Skip stale data: the user switched accounts or changed something while this was loading.
   if (startedIn !== session || editsBefore !== edits) return;
   titles = data.titles;
-  for (const title of titles) {
-    title.saved = { status: title.status, runtime: title.runtime };
-    title.latest = {};
-  }
+  for (const title of titles) title.savedStatus = title.status;
   $("username").textContent = data.username;
   $("auth").hidden = true;
   $("tracker").hidden = false;
@@ -189,7 +186,14 @@ function element(tag, props = {}, ...children) {
   return node;
 }
 
-const formatHours = (hours) => hours.toLocaleString(undefined, { maximumFractionDigits: 1 });
+/** 2.1 becomes "2h 6m". */
+function formatDuration(hours) {
+  const minutes = Math.round(hours * 60);
+  const parts = [];
+  if (minutes >= 60) parts.push(`${Math.floor(minutes / 60)}h`);
+  if (minutes % 60 || !minutes) parts.push(`${minutes % 60}m`);
+  return parts.join(" ");
+}
 
 function totals(group) {
   const sum = (items) => items.reduce((hours, title) => hours + (title.runtime ?? 0), 0);
@@ -204,19 +208,20 @@ function totals(group) {
   };
 }
 
-// Missing runtimes make the hours an undercount, so say so instead of implying nothing is left.
+// Missing durations make the hours an undercount, so say so instead of implying nothing is left.
 function describeHours(total) {
-  if (total.missing === total.count) return "No runtimes added yet";
-  const hours = `${formatHours(total.watchedHours)} h watched, ${formatHours(total.remainingHours)} h left`;
-  return total.missing ? `${hours} (${total.missing} without a runtime)` : hours;
+  const hours = `${formatDuration(total.watchedHours)} watched, ${formatDuration(total.remainingHours)} left`;
+  return total.missing ? `${hours} (${total.missing} without a duration)` : hours;
 }
 
 function renderSummary() {
   const released = titles.filter((title) => title.collection !== ANNOUNCED);
   const all = totals(released);
   $("total-watched").textContent = `${all.watched} of ${all.count}`;
-  $("total-detail").textContent =
-    `watched (${all.percent}%). ${describeHours(all)}.`;
+  $("total-detail").textContent = `watched (${all.percent}%)`;
+  $("total-time").textContent = formatDuration(all.watchedHours);
+  $("time-detail").textContent = `watch time, ${formatDuration(all.remainingHours)} left`;
+  $("running-total").textContent = `${all.watched} of ${all.count} watched, ${formatDuration(all.watchedHours)} in total`;
 
   $("summary").replaceChildren(...collections().filter((name) => name !== ANNOUNCED).map((name) => {
     const group = released.filter((title) => title.collection === name);
@@ -234,9 +239,6 @@ function renderSummary() {
         element("span", { textContent: describeHours(total) })));
   }));
 
-  $("runtime-note").textContent = all.missing
-    ? "Runtimes are shared: add one and it fills in for everyone."
-    : "";
 }
 
 function renderList() {
@@ -289,28 +291,13 @@ function renderTitle(title) {
       value,
       textContent: value,
       onclick: () => {
-        if (title.status !== value) save(title, "status", value, `titles/${title.id}/status`, { status: value });
+        if (title.status !== value) saveStatus(title, value);
       },
     })));
 
-  const input = element("input", {
-    type: "text",
-    ariaLabel: `Runtime of ${title.title} in hours`,
-    placeholder: "Add",
-    onchange: () => {
-      const hours = parseRuntime(input.value);
-      if (hours === undefined) {
-        toast("Enter a runtime like 2.1, 2h 6m or 126m, up to 2000 hours.");
-        refreshTitle(title);
-      } else {
-        save(title, "runtime", hours, `titles/${title.id}/runtime`, { hours });
-      }
-    },
-  });
-
   title.row = element("li", { className: "title" },
     describeTitle(title),
-    element("label", { className: "runtime" }, input, "hrs"),
+    element("span", { className: "duration", textContent: title.runtime === null ? "" : formatDuration(title.runtime) }),
     status);
   updateRow(title);
   return title.row;
@@ -320,24 +307,12 @@ function updateRow(title) {
   for (const button of title.row.querySelectorAll(".status button")) {
     button.ariaPressed = String(button.value === title.status);
   }
-  title.row.querySelector("input").value = title.runtime === null ? "" : Number(title.runtime.toFixed(2));
 }
 
 // Updates in place: a row stays put after a change even if it no longer matches the status filter.
 function refreshTitle(title) {
   if (title.row) updateRow(title);
   renderSummary();
-}
-
-/** Returns hours, null for blank (clears the runtime), or undefined when the text isn't a valid runtime. */
-function parseRuntime(text) {
-  const value = text.trim().toLowerCase().replace(",", ".");
-  if (!value) return null;
-  const inHours = value.match(/^(\d*\.?\d+)\s*(?:h|hrs?|hours?)?$/);
-  const withMinutes = value.match(/^(?:(\d+)\s*(?:h|hrs?|hours?)\s*)?(\d+)\s*(?:m|mins?|minutes?)$/);
-  if (!inHours && !withMinutes) return undefined;
-  const hours = inHours ? Number(inHours[1]) : Number(withMinutes[1] ?? 0) + Number(withMinutes[2]) / 60;
-  return hours > 0 && hours <= 2000 ? hours : undefined;
 }
 
 function clearFilters() {
@@ -361,9 +336,14 @@ function toast(message) {
   toastTimer = setTimeout(() => ($("toast").textContent = ""), 6000);
 }
 
+// Keep the total in view while the summary is scrolled away.
+new IntersectionObserver(([entry]) => {
+  $("running-total").hidden = entry.isIntersecting;
+}).observe($("headline"));
+
 // Pick up changes made on other devices when the user comes back to this tab.
 document.addEventListener("visibilitychange", async () => {
-  if (document.hidden || $("tracker").hidden || pending || document.activeElement?.closest(".runtime")) return;
+  if (document.hidden || $("tracker").hidden || pending) return;
   try {
     await load();
   } catch (error) {

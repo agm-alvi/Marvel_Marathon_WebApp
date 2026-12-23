@@ -4,13 +4,15 @@ A web version of `Marvel_Watch_Tracker.xlsx`. Each person creates an account and
 and specials as Not watched, In progress or Watched. Everything is saved in a SQLite database.
 
 - Watch status is private to each account.
-- Runtimes are shared: when one person adds a runtime, everyone's hours use it. Type `2.1`, `2h 6m` or `126m`.
+- Marking a title Watched adds its duration to your total watch time. Show durations are estimates: episodes times
+  typical episode length.
+- Durations are fixed. Only the person running the app can change them, in `catalog.json`.
+- Titles are sorted by year within each category.
 - As in the spreadsheet, only titles marked Watched count towards watched hours.
-
 - The Announced category lists titles that are not out yet, with their release dates. They can't be marked and don't
   count towards totals.
 - Shows list how many seasons are out.
-- Production companies, seasons and release dates come from each title's Wikipedia page (December 2026).
+- Durations, production companies, seasons and release dates come mostly from Wikipedia (December 2026).
 
 ## Run it
 
@@ -43,7 +45,7 @@ On [Railway](https://railway.com), for example:
 3. Add a volume to the service with the mount path `/data`.
 4. In the service's networking settings, generate a public domain. It comes with HTTPS.
 
-Anyone who has the address can create an account and edit the shared runtimes.
+Anyone who has the address can create an account.
 
 Firebase Hosting only serves static files, so it can't run this app. Google Cloud Run can run the container, but
 its storage isn't safe for a SQLite file; using Firebase would mean moving the data to a Google database first.
@@ -67,8 +69,9 @@ On a container host, open a shell in the running service and use `dotnet MarvelM
 
 Edit `catalog.json` and restart. Nothing updates by itself, so do this when a title comes out or a show gets a new season.
 
-- **New season:** change the show's `seasons` number.
-- **Announced title comes out:** change its `collection`, for example to `MCU Movies`, and replace `release` with `year`.
+- **New season:** change the show's `seasons` number and its `minutes`, the total length of all episodes.
+- **Announced title comes out:** change its `collection`, for example to `MCU Movies`, and replace `release` with `year`
+  and `minutes`.
 - **New announcement:** add a line with `"collection": "Announced"`. `release` can be `"2027"`, `"2027-10"`, `"2027-12-17"`
   or left out.
 
