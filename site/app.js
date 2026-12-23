@@ -1,5 +1,7 @@
+import * as backend from "./backend.js";
+
 const ANNOUNCED = "Announced"; // Not out yet: shown with a release date, left out of totals.
-// Label, value to sort by, and direction. Titles arrive from the server oldest first.
+// Label, value to sort by, and direction. The catalog is loaded oldest first.
 const SORTS = {
   "year-asc": ["Oldest first", (title) => (isReleased(title) ? title.year : title.release), 1],
   "year-desc": ["Newest first", (title) => (isReleased(title) ? title.year : title.release), -1],
@@ -11,77 +13,58 @@ const SORTS = {
 const $ = (id) => document.getElementById(id);
 
 let titles = [];
+let user = null;
+let stopWatching = () => {};
 let collection = ""; // Selected tab. Empty means all.
 let status = ""; // Selected status filter. Empty means any.
 let registering = false;
-let session = 0; // Bumped on login/logout so late responses for a previous user are ignored.
 
-// ---------- Server ----------
+// ---------- Catalog ----------
 
-class ApiError extends Error {
-  constructor(status, message) {
-    super(message);
-    this.status = status;
-  }
+/** Loads catalog.json. Categories keep their order in the file; titles inside each are sorted by year. */
+async function loadCatalog() {
+  const response = await fetch("catalog.json");
+  if (!response.ok) throw new Error(`catalog.json: ${response.status}`);
+  const entries = await response.json();
+  const order = [...new Set(entries.map((entry) => entry.collection))];
+  return entries
+    .map((entry) => ({
+      ...entry,
+      release: entry.release ?? null,
+      runtime: entry.minutes ? entry.minutes / 60 : null,
+      status: entry.collection === ANNOUNCED ? null : "Not watched",
+    }))
+    .sort((a, b) => order.indexOf(a.collection) - order.indexOf(b.collection) || (a.year ?? 0) - (b.year ?? 0));
 }
 
-async function api(method, path, body) {
-  let response;
-  try {
-    response = await fetch(`/api/${path}`, {
-      method,
-      headers: body ? { "Content-Type": "application/json" } : {},
-      body: body && JSON.stringify(body),
-    });
-  } catch {
-    throw new ApiError(0, "Can't reach the server. Check your connection and try again.");
+// ---------- Saving ----------
+
+function applyStatuses(statuses) {
+  let changed = false;
+  for (const title of titles.filter(isReleased)) {
+    const next = statuses[title.id] ?? "Not watched";
+    if (title.status === next) continue;
+    title.status = next;
+    // Rows are updated in place: they stay put even if they no longer match the status filter.
+    if (title.row) updateRow(title);
+    changed = true;
   }
-  if (response.ok) return response.status === 204 ? null : response.json();
-  const data = await response.json().catch(() => null);
-  const fallback = response.status === 429
-    ? "Too many attempts. Wait a minute and try again."
-    : "Something went wrong on the server. Try again.";
-  throw new ApiError(response.status, data?.error ?? fallback);
+  return changed;
 }
 
-// Saves run one at a time in click order, so the last choice always wins.
-let queue = Promise.resolve();
-let pending = 0;
-let edits = 0;
-
-function saveStatus(title, status) {
-  const startedIn = session;
-  title.status = status;
-  const ticket = (title.latestEdit = ++edits);
-  pending++;
-  refreshTitle(title);
-  queue = queue.then(async () => {
-    try {
-      if (startedIn !== session) return;
-      await api("PUT", `titles/${title.id}/status`, { status });
-      title.savedStatus = status;
-    } catch (error) {
-      if (startedIn !== session) return;
-      if (error.status === 401) return showAuth("Your session ended. Log in again.");
-      // Undo only if the user hasn't changed this title again since.
-      if (title.latestEdit === ticket) {
-        title.status = title.savedStatus;
-        refreshTitle(title);
-      }
-      toast(`${title.title} was not saved. ${error.message}`);
-    } finally {
-      pending--;
-    }
-  });
+function saveStatus(title, value) {
+  backend.saveStatuses(user.uid, { [title.id]: value })
+    .catch((error) => toast(`${title.title} was not saved. ${backend.describeError(error)}`));
 }
 
 // ---------- Log in ----------
 
 function showAuth(message = "") {
-  session++;
-  titles = [];
+  stopWatching();
+  user = null;
   $("list").replaceChildren();
   $("password-dialog").close();
+  hideToast();
   $("tracker").hidden = true;
   $("auth").hidden = false;
   $("auth-error").textContent = message;
@@ -93,52 +76,60 @@ function setRegistering(value) {
   $("auth-title").textContent = action;
   $("auth-submit").textContent = action;
   $("auth-toggle").textContent = value ? "Already have an account? Log in" : "New here? Create an account";
-  $("auth-hint").hidden = !value;
+  $("auth-hint").hidden = $("auth-name").hidden = !value;
+  $("auth-form").displayName.disabled = !value;
+  $("auth-form").password.minLength = value ? 8 : 0;
   $("auth-form").password.autocomplete = value ? "new-password" : "current-password";
-  $("auth-error").textContent = "";
+  $("auth-reset").hidden = value;
+  showAuthMessage();
+}
+
+function showAuthMessage(error = "", info = "") {
+  $("auth-error").textContent = error;
+  $("auth-info").textContent = info;
+}
+
+/** Runs one log in action with the buttons locked. onUser below opens the tracker when it succeeds. */
+async function attempt(action) {
+  showAuthMessage();
+  const buttons = $("auth-form").querySelectorAll("button");
+  for (const button of buttons) button.disabled = true;
+  try {
+    await action();
+  } catch (error) {
+    showAuthMessage(backend.describeError(error));
+  } finally {
+    for (const button of buttons) button.disabled = false;
+  }
 }
 
 $("auth-toggle").onclick = () => setRegistering(!registering);
 $("show-password").onchange = (event) => {
   $("auth-form").password.type = event.target.checked ? "text" : "password";
 };
-
-$("auth-form").onsubmit = async (event) => {
+$("auth-google").onclick = () => attempt(backend.logInWithGoogle);
+$("auth-form").onsubmit = (event) => {
   event.preventDefault();
-  const form = event.target;
-  $("auth-error").textContent = "";
-  $("auth-submit").disabled = true;
-  try {
-    await api("POST", registering ? "register" : "login", {
-      username: form.username.value,
-      password: form.password.value,
-    });
-    form.reset();
-    setRegistering(false);
-    form.password.type = "password";
-    session++;
-    resetView();
-    await load();
-  } catch (error) {
-    $("auth-error").textContent = error.message;
-  } finally {
-    $("auth-submit").disabled = false;
-  }
+  const { displayName, email, password } = event.target;
+  if (registering && password.value.length < 8) return showAuthMessage("Use at least 8 characters for the password.");
+  attempt(() => (registering
+    ? backend.register(displayName.value.trim() || email.value.split("@")[0], email.value.trim(), password.value)
+    : backend.logIn(email.value.trim(), password.value)));
+};
+$("auth-reset").onclick = () => {
+  const { email } = $("auth-form");
+  if (!email.reportValidity()) return;
+  attempt(async () => {
+    await backend.resetPassword(email.value.trim());
+    showAuthMessage("", "If that email has an account, a reset link is on its way. Check your spam folder too.");
+  });
 };
 
-$("logout").onclick = async () => {
-  await queue;
-  try {
-    await api("POST", "logout");
-    showAuth();
-  } catch (error) {
-    toast(error.message);
-  }
-};
+$("logout").onclick = () => backend.logOut().catch((error) => toast(backend.describeError(error)));
 
 $("open-password").onclick = () => {
   $("password-form").reset();
-  $("password-form").username.value = $("username").textContent;
+  $("password-form").username.value = user.email;
   $("password-error").textContent = "";
   $("password-dialog").showModal();
 };
@@ -148,78 +139,91 @@ $("password-form").onsubmit = async (event) => {
   const form = event.target;
   $("password-error").textContent = "";
   try {
-    await api("POST", "password", { current: form.current.value, new: form.new.value });
+    await backend.changePassword(form.current.value, form.new.value);
     $("password-dialog").close();
     toast("Password changed.");
-    await load();
   } catch (error) {
-    if (error.status === 401) showAuth("Your session ended. Log in again.");
-    else $("password-error").textContent = error.message;
+    $("password-error").textContent = error.code === "auth/invalid-credential" || error.code === "auth/wrong-password"
+      ? "Current password is incorrect."
+      : backend.describeError(error);
   }
 };
 
-// ---------- Tracker ----------
+function openTracker(profile) {
+  stopWatching();
+  user = profile;
+  $("auth-form").reset();
+  $("auth-form").password.type = "password";
+  setRegistering(false);
+  resetView();
+  $("username").textContent = user.name;
+  $("open-password").hidden = !user.hasPassword;
+  $("open-admin").hidden = !user.isAdmin;
+  showAdmin(false);
 
-async function load() {
-  const startedIn = session;
-  const editsBefore = edits;
-  const data = await api("GET", "watchlist");
-  // Skip stale data: the user switched accounts or changed something while this was loading.
-  if (startedIn !== session || editsBefore !== edits) return;
-  if (data.isAdmin) return loadAdmin(data.username);
-  showTracker(data.username, false);
-  titles = data.titles;
-  for (const title of titles) title.savedStatus = title.status;
-
-  fillCompanies();
-  render();
-}
-
-function showTracker(username, isAdmin) {
-  $("username").textContent = username;
-  $("auth").hidden = true;
-  $("tracker").hidden = false;
-  $("categories").hidden = $("watchlist").hidden = isAdmin;
-  $("admin").hidden = !isAdmin;
+  let first = true;
+  stopWatching = backend.watchStatuses(user.uid, (statuses) => {
+    const changed = applyStatuses(statuses);
+    if (first) {
+      first = false;
+      $("auth").hidden = true;
+      $("tracker").hidden = false;
+      fillCompanies();
+      render();
+    } else if (changed) {
+      renderProgress();
+    }
+  }, (error) => showAuth(backend.describeError(error)));
 }
 
 // ---------- Admin ----------
 
-async function loadAdmin(username) {
-  const startedIn = session;
-  const { users, usesDefaultPassword } = await api("GET", "admin/users");
-  if (startedIn !== session) return;
-  showTracker(username, true);
-  $("admin-warning").hidden = !usesDefaultPassword;
+function showAdmin(value) {
+  $("categories").hidden = $("watchlist").hidden = value;
+  $("admin").hidden = !value;
+  $("open-admin").textContent = value ? "My watchlist" : "Users";
+}
 
-  const sum = (items, key) => items.reduce((total, item) => total + item[key], 0);
+$("open-admin").onclick = async () => {
+  if (!$("admin").hidden) return showAdmin(false);
+  try {
+    renderUsers(await backend.listUsers());
+    showAdmin(true);
+  } catch (error) {
+    toast(backend.describeError(error));
+  }
+};
+
+function renderUsers(users) {
+  const released = titles.filter(isReleased);
+  const names = [...new Set(released.map((title) => title.collection))];
+  const measure = (group, statuses) => {
+    const watched = group.filter((title) => statuses[title.id] === "Watched");
+    return { count: group.length, watched: watched.length, hours: watched.reduce((sum, title) => sum + title.runtime, 0) };
+  };
   const rows = users
-    .map((user) => ({
-      ...user,
-      watched: sum(user.categories, "watched"),
-      count: sum(user.categories, "count"),
-      hours: sum(user.categories, "hours"),
+    .map((person) => ({
+      ...person,
+      total: measure(released, person.statuses),
+      categories: names.map((name) => measure(released.filter((title) => title.collection === name), person.statuses)),
     }))
-    .sort((a, b) => b.hours - a.hours || a.username.localeCompare(b.username));
+    .sort((a, b) => b.total.hours - a.total.hours || a.name.localeCompare(b.name));
   $("admin-summary").textContent = `${rows.length} ${rows.length === 1 ? "user" : "users"}`;
-  $("users").hidden = rows.length === 0;
-  if (!rows.length) return;
 
-  const date = (value) => (value ? new Date(value).toLocaleDateString(undefined, { dateStyle: "medium" }) : "Never");
+  const date = (value) => value?.toLocaleDateString(undefined, { dateStyle: "medium" }) ?? "";
   const amount = ({ hours, watched, count }) => element("td", { className: "amount" },
     formatDuration(hours), element("span", { textContent: `${watched}/${count}` }));
   const heading = (text, className = "") => element("th", { scope: "col", textContent: text, className });
-  const names = rows[0].categories.map((category) => category.name);
 
   $("users").replaceChildren(
     element("thead", {}, element("tr", {}, heading("User"), heading("Total", "amount"),
       ...names.map((name) => heading(name, "amount")), heading("Joined"), heading("Last update"))),
-    element("tbody", {}, ...rows.map((user) => element("tr", {},
-      element("th", { scope: "row", textContent: user.username }),
-      amount(user),
-      ...user.categories.map(amount),
-      element("td", { textContent: date(user.joined) }),
-      element("td", { textContent: date(user.lastActive) })))));
+    element("tbody", {}, ...rows.map((person) => element("tr", {},
+      element("th", { scope: "row" }, person.name, element("span", { textContent: person.email })),
+      amount(person.total),
+      ...person.categories.map(amount),
+      element("td", { textContent: date(person.joined) }),
+      element("td", { textContent: date(person.updated) })))));
 }
 
 // ---------- Watchlist ----------
@@ -475,13 +479,8 @@ function mark(title, value) {
     "In progress": `${title.title}: in progress`,
     "Not watched": `${title.title}: back to not watched`,
   };
-  toast(messages[value], () => saveStatus(title, previous));
-}
-
-// Updates in place: a row stays put after a change even if it no longer matches the status filter.
-function refreshTitle(title) {
-  if (title.row) updateRow(title);
-  renderProgress();
+  const offline = navigator.onLine ? "" : ". You are offline, so it will sync later";
+  toast(messages[value] + offline, () => saveStatus(title, previous));
 }
 
 function resetView() {
@@ -524,14 +523,14 @@ new IntersectionObserver(([entry]) => {
   $("running-total").hidden = entry.isIntersecting;
 }).observe($("headline"));
 
-// Pick up changes made on other devices when the user comes back to this tab.
-document.addEventListener("visibilitychange", async () => {
-  if (document.hidden || $("tracker").hidden || pending) return;
+if (!backend.isConfigured) {
+  showAuth("Firebase isn't set up yet. Add the project's settings to firebase-config.js.");
+} else {
   try {
-    await load();
+    titles = await loadCatalog();
+    backend.onUser((profile, error) => (profile ? openTracker(profile) : showAuth(error && backend.describeError(error))));
   } catch (error) {
-    if (error.status === 401) showAuth("Your session ended. Log in again.");
+    console.error(error);
+    showAuth("The list of titles could not be loaded. Refresh the page to try again.");
   }
-});
-
-load().catch((error) => showAuth(error.status === 401 ? "" : error.message));
+}

@@ -1,89 +1,55 @@
 # Marvel Marathon
 
-A web version of `Marvel_Watch_Tracker.xlsx`. Each person creates an account and marks Marvel films, shows
-and specials as Not watched, In progress or Watched. Everything is saved in a SQLite database.
+Track which Marvel films, shows and specials you have watched, and how many hours that adds up to.
+Based on `Marvel_Watch_Tracker.xlsx`.
 
-- Watch status is private to each account, except that the admin can see everyone's totals.
-- Marking a title Watched adds its duration to your total watch time. Show durations are estimates: episodes times
-  typical episode length.
-- Durations are fixed. Only the person running the app can change them, in `catalog.json`.
-- Titles can be sorted by year, name or length within each category. The choice is remembered on that device.
-- Tick a title to mark it Watched, or press Start to mark it In progress. Every change can be undone for a few seconds.
-- Up next suggests what you have started, then the next titles you have not watched in the selected category.
-- As in the spreadsheet, only titles marked Watched count towards watched hours.
-- The Announced category lists titles that are not out yet, with their release dates. They can't be marked and don't
-  count towards totals.
-- Shows list how many seasons are out.
-- Durations, production companies, seasons and release dates come mostly from Wikipedia (December 2026).
+- **Site:** plain HTML, CSS and JavaScript in `site`, published by GitHub Pages. There is no server and no build step.
+- **Titles:** `site/catalog.json`. Edit it on GitHub and the site updates within a few minutes.
+- **Accounts and progress:** Firebase Authentication and Firestore. `firestore.rules` decides who can read and write what.
 
-## Run it
+## How it works
 
-Requires the [.NET 10 SDK](https://dotnet.microsoft.com/download).
+- Tick a title to mark it Watched, or press Start to mark it In progress. Only Watched titles count towards your hours.
+- Your list is private, except that admins can see everyone's name, email and totals on the Users page.
+- Show lengths are estimates: episodes times typical episode length.
+- Announced titles are not out yet. They can't be marked and don't count towards totals.
+- Lengths, companies, seasons and release dates come mostly from Wikipedia (December 2026).
 
-```
-dotnet run
-```
+## Set up
 
-Open http://localhost:5080. Only this computer can reach it by default. To let other people on your
-network use it, run the command below and give them `http://<your computer's IP address>:5080`.
-Windows may ask you to allow it through the firewall.
+**In the [Firebase console](https://console.firebase.google.com)** (the free Spark plan is enough):
 
-```
-dotnet run -- --urls http://0.0.0.0:5080
-```
+1. Create a project. Google Analytics is not needed.
+2. Authentication: get started, then turn on **Google** and **Email/Password** as sign-in methods.
+3. Authentication > Settings > Authorized domains: add `agm-alvi.github.io`.
+4. Firestore Database: create a database in **production mode**, Standard edition.
+5. Firestore Database > Rules: replace everything with the contents of `firestore.rules` and publish.
+6. Project settings > General > Your apps: add a **Web app** and copy its `firebaseConfig` values into
+   `site/firebase-config.js`. They are safe to publish.
 
-This uses plain HTTP, so only do it on a network you trust.
+**On GitHub:** Settings > Pages > Source: choose **GitHub Actions**. Every push to `main` then publishes the site to
+https://agm-alvi.github.io/Marvel_Marathon_WebApp/.
 
-## Put it online
+## Make someone an admin
 
-The `Dockerfile` runs the app on any host that supports containers **and a persistent disk**. The disk must be
-mounted at `/data`; without it, all accounts and progress are erased on every restart or update. Run one
-instance only, because the database is a single file.
+1. They log in to the site once.
+2. In the Firebase console, open Authentication > Users and copy their **User UID**.
+3. In Firestore, create a collection called `admins` with a document whose ID is that UID. Add any field, such as `admin: true`.
 
-On [Railway](https://railway.com), for example:
-
-1. Push this repository to GitHub.
-2. In Railway, create a project from the GitHub repository. It detects the `Dockerfile`.
-3. Add a volume to the service with the mount path `/data`.
-4. In the service's networking settings, generate a public domain. It comes with HTTPS.
-
-Anyone who has the address can create an account.
-
-Firebase Hosting only serves static files, so it can't run this app. Google Cloud Run can run the container, but
-its storage isn't safe for a SQLite file; using Firebase would mean moving the data to a Google database first.
-
-## Admin page
-
-Log in as `admin` with the password `admin` to see every user with their watched titles and hours per category.
-The account is created on first start from the `Admin` section of `appsettings.json`.
-
-**Change the password before putting the app online.** The starting password is public in this repository. Log in as
-admin and choose Change password. The new one is kept, and `appsettings.json` is not used again.
-
-## Your data
-
-Accounts and progress live in the `data` folder, which git ignores. To back up, stop the app and copy the folder.
-Set `DataDir` in `appsettings.json` to keep it somewhere else.
-
-## Forgotten password
-
-Run this on the computer hosting the app. It prints a temporary password.
-
-```
-dotnet run -- reset-password <username>
-```
-
-On a container host, open a shell in the running service and use `dotnet MarvelMarathon.dll reset-password <username>`.
+They see a **Users** button after refreshing the site. To undo it, delete the document.
 
 ## Update the catalog
 
-Edit `catalog.json` and restart. Nothing updates by itself, so do this when a title comes out or a show gets a new season.
+Every title needs a unique `id`. Progress is stored under it, so **never change the `id` of a title that is already out**.
+Everything else can be edited freely. The publish step checks the file and stops if something is missing.
 
-- **New season:** change the show's `seasons` number and its `minutes`, the total length of all episodes.
+- **New season:** change the show's `seasons` and its `minutes`, the total length of all episodes.
 - **Announced title comes out:** change its `collection`, for example to `MCU Movies`, and replace `release` with `year`
   and `minutes`.
 - **New announcement:** add a line with `"collection": "Announced"`. `release` can be `"2027"`, `"2027-10"`, `"2027-12-17"`
   or left out.
 
-Progress is kept. Renaming a released title, or changing its year or collection, creates a new entry instead of updating
-the old one, and removing its line does not delete it. Announced titles have no such limits.
+## Run it on your computer
+
+Serve the `site` folder with any static web server and open it at `http://localhost`. Opening `index.html` directly does
+not work. Google login also needs `localhost` in Firebase's authorized domains.

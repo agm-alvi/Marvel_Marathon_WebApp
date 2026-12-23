@@ -14,17 +14,25 @@
     <p>Marvel films, shows and specials. Keep track of what you have watched.</p>
     <form id="auth-form">
       <h2 id="auth-title">Log in</h2>
-      <label>Username
-        <input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="24">
+      <button id="auth-google" type="button" class="secondary">Continue with Google</button>
+      <p class="or">or use your email</p>
+      <label id="auth-name" hidden>Name
+        <input name="displayName" autocomplete="nickname" required maxlength="40" disabled>
+      </label>
+      <label>Email
+        <input name="email" type="email" autocomplete="username" required>
       </label>
       <label>Password
         <input name="password" type="password" autocomplete="current-password" required maxlength="128">
       </label>
       <label class="check"><input id="show-password" type="checkbox"> Show password</label>
-      <p id="auth-hint" class="hint" hidden>Use at least 8 characters. The site admin can see your username and watch totals.</p>
+      <p id="auth-hint" class="hint" hidden>Use at least 8 characters.</p>
       <p id="auth-error" class="error" role="alert"></p>
+      <p id="auth-info" role="status"></p>
       <button id="auth-submit" class="primary">Log in</button>
       <button id="auth-toggle" type="button" class="link">New here? Create an account</button>
+      <button id="auth-reset" type="button" class="link">Forgot password?</button>
+      <p class="hint">The site admin can see your name, email and watch totals.</p>
     </form>
   </main>
 
@@ -33,6 +41,7 @@
       <h1>Marvel Marathon</h1>
       <div class="account">
         <span id="username"></span>
+        <button id="open-admin" class="link" hidden>Users</button>
         <button id="open-password" class="link">Change password</button>
         <button id="logout" class="link">Log out</button>
       </div>
@@ -73,7 +82,6 @@
     <main id="admin" hidden>
       <h2>Users</h2>
       <p id="admin-summary"></p>
-      <p id="admin-warning" class="warning" hidden>This account still has its starting password, which is public. Change it before anyone else can reach this site.</p>
       <div class="table-scroll" tabindex="0" role="region" aria-label="Users and watch hours">
         <table id="users"></table>
       </div>
@@ -87,7 +95,7 @@
       <input name="username" autocomplete="username" hidden>
       <label>Current password <input name="current" type="password" autocomplete="current-password" required maxlength="128"></label>
       <label>New password <input name="new" type="password" autocomplete="new-password" required minlength="8" maxlength="128"></label>
-      <p class="hint">At least 8 characters. This logs you out on your other devices.</p>
+      <p class="hint">At least 8 characters.</p>
       <p id="password-error" class="error" role="alert"></p>
       <div class="actions">
         <button type="button" id="password-cancel" class="link">Cancel</button>

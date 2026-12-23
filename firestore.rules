@@ -1,0 +1,39 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Admins are added by hand in the Firebase console: collection "admins", document ID = the user's UID.
+    function isAdmin() {
+      return exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    function isValidUser(user) {
+      return user.keys().hasOnly(['name', 'email', 'joined', 'updated', 'statuses'])
+        && user.keys().hasAll(['name', 'email', 'joined', 'updated', 'statuses'])
+        && user.name is string && user.name.size() > 0 && user.name.size() <= 40
+        && user.email == request.auth.token.email
+        && user.updated == request.time
+        && user.statuses is map && user.statuses.size() <= 1000
+        && user.statuses.values().hasOnly(['Watched', 'In progress']);
+    }
+
+    match /users/{uid} {
+      allow get: if isOwner(uid) || (request.auth != null && isAdmin());
+      allow list: if request.auth != null && isAdmin();
+      allow create: if isOwner(uid) && isValidUser(request.resource.data)
+        && request.resource.data.joined == request.time;
+      allow update: if isOwner(uid) && isValidUser(request.resource.data)
+        && request.resource.data.joined == resource.data.joined;
+    }
+
+    // Lets the site check whether to show the Users page. Nobody can make themselves an admin.
+    match /admins/{uid} {
+      allow get: if isOwner(uid);
+    }
+  }
+}
