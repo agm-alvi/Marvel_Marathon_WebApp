@@ -72,7 +72,8 @@ form label { display: grid; gap: 4px; font-weight: 600; }
 #users { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 #users th, #users td { padding: 10px 14px 10px 0; border-bottom: 1px solid var(--guide); text-align: left; vertical-align: top; white-space: nowrap; }
 #users tr > :last-child { padding-right: 0; }
-#users thead th { border-bottom: 2px solid var(--ink); font-size: .88rem; }
+#users thead th { border-bottom: 2px solid var(--ink); font-size: .88rem; white-space: normal; vertical-align: bottom; }
+#users tbody th { white-space: normal; overflow-wrap: anywhere; min-width: 110px; }
 #users .amount { text-align: right; }
 #users td span, #users tbody th span { display: block; color: var(--soft); font-size: .85rem; font-weight: 400; }
 
