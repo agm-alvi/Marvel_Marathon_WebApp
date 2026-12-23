@@ -3,7 +3,7 @@
 A web version of `Marvel_Watch_Tracker.xlsx`. Each person creates an account and marks Marvel films, shows
 and specials as Not watched, In progress or Watched. Everything is saved in a SQLite database.
 
-- Watch status is private to each account.
+- Watch status is private to each account, except that the admin can see everyone's totals.
 - Marking a title Watched adds its duration to your total watch time. Show durations are estimates: episodes times
   typical episode length.
 - Durations are fixed. Only the person running the app can change them, in `catalog.json`.
@@ -51,6 +51,14 @@ Anyone who has the address can create an account.
 
 Firebase Hosting only serves static files, so it can't run this app. Google Cloud Run can run the container, but
 its storage isn't safe for a SQLite file; using Firebase would mean moving the data to a Google database first.
+
+## Admin page
+
+Log in as `admin` with the password `admin` to see every user with their watched titles and hours per category.
+The account is created on first start from the `Admin` section of `appsettings.json`.
+
+**Change the password before putting the app online.** The starting password is public in this repository. Log in as
+admin and choose Change password. The new one is kept, and `appsettings.json` is not used again.
 
 ## Your data
 

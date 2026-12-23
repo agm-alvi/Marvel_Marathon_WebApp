@@ -21,7 +21,7 @@
         <input name="password" type="password" autocomplete="current-password" required maxlength="128">
       </label>
       <label class="check"><input id="show-password" type="checkbox"> Show password</label>
-      <p id="auth-hint" class="hint" hidden>Use at least 8 characters.</p>
+      <p id="auth-hint" class="hint" hidden>Use at least 8 characters. The site admin can see your username and watch totals.</p>
       <p id="auth-error" class="error" role="alert"></p>
       <button id="auth-submit" class="primary">Log in</button>
       <button id="auth-toggle" type="button" class="link">New here? Create an account</button>
@@ -38,9 +38,9 @@
       </div>
     </header>
 
-    <nav aria-label="Categories"><div id="tabs"></div></nav>
+    <nav id="categories" aria-label="Categories"><div id="tabs"></div></nav>
 
-    <main>
+    <main id="watchlist">
       <section aria-labelledby="summary-title">
         <h2 id="summary-title" class="sr-only">Progress</h2>
         <div id="headline">
@@ -68,6 +68,16 @@
         <p id="duration-note" class="hint">Show lengths are estimates: episodes times typical episode length.</p>
       </section>
       <p id="running-total" hidden></p>
+    </main>
+
+    <main id="admin" hidden>
+      <h2>Users</h2>
+      <p id="admin-summary"></p>
+      <p id="admin-warning" class="warning" hidden>This account still has its starting password, which is public. Change it before anyone else can reach this site.</p>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Users and watch hours">
+        <table id="users"></table>
+      </div>
+      <p class="hint">Each cell shows time watched, then titles watched out of the total. Show lengths are estimates.</p>
     </main>
   </div>
 

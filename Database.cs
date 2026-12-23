@@ -4,7 +4,9 @@ using Microsoft.Data.Sqlite;
 /// <summary>Released titles have a Year. Announced ones may have a Release date instead: "2027", "2027-10" or "2027-12-17".</summary>
 record CatalogEntry(string Collection, string Title, int Year, string Format, string[] Companies, int? Seasons, int? Minutes,
     string? Release);
-record User(long Id, string Username, string PasswordHash, string Stamp);
+record User(long Id, string Username, string PasswordHash, string Stamp, bool IsAdmin);
+record CategoryTotal(string Name, int Watched, int Count, double Hours);
+record UserSummary(string Username, string Joined, string? LastActive, List<CategoryTotal> Categories);
 record TitleRow(long Id, string Collection, string Title, int Year, string Format, double? Runtime, string? Status, string[] Companies,
     int? Seasons, string? Release);
 
@@ -84,6 +86,7 @@ class Database(string path)
             );
             """);
 
+        AddColumnIfMissing("users", "is_admin", "INTEGER NOT NULL DEFAULT 0");
         AddColumnIfMissing("titles", "seasons", "INTEGER");
         AddColumnIfMissing("titles", "release", "TEXT");
         AddColumnIfMissing("titles", "minutes", "INTEGER");
@@ -144,10 +147,10 @@ class Database(string path)
     {
         using var connection = Open();
         using var command = Command(connection,
-            $"SELECT id, username, password_hash, stamp FROM users WHERE {where} = $value", ("$value", value));
+            $"SELECT id, username, password_hash, stamp, is_admin FROM users WHERE {where} = $value", ("$value", value));
         using var reader = command.ExecuteReader();
         return reader.Read()
-            ? new User(reader.GetInt64(0), reader.GetString(1), reader.GetString(2), reader.GetString(3))
+            ? new User(reader.GetInt64(0), reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetBoolean(4))
             : null;
     }
 
@@ -155,12 +158,12 @@ class Database(string path)
     public User? FindUser(long id) => FindUser("id", id);
 
     /// <summary>Returns null when the username is already taken.</summary>
-    public User? CreateUser(string username, string passwordHash)
+    public User? CreateUser(string username, string passwordHash, bool isAdmin = false)
     {
         var created = Execute("""
-            INSERT INTO users (username, password_hash, stamp) VALUES ($username, $hash, $stamp)
+            INSERT INTO users (username, password_hash, stamp, is_admin) VALUES ($username, $hash, $stamp, $admin)
             ON CONFLICT (username) DO NOTHING
-            """, ("$username", username), ("$hash", passwordHash), ("$stamp", NewStamp()));
+            """, ("$username", username), ("$hash", passwordHash), ("$stamp", NewStamp()), ("$admin", isAdmin));
         return created == 1 ? FindUser(username) : null;
     }
 
@@ -170,6 +173,40 @@ class Database(string path)
         Execute("UPDATE users SET password_hash = $hash, stamp = $stamp WHERE id = $id",
             ("$hash", passwordHash), ("$stamp", NewStamp()), ("$id", userId));
         return FindUser(userId)!;
+    }
+
+    public bool HasAdmin()
+    {
+        using var connection = Open();
+        using var command = Command(connection, "SELECT EXISTS (SELECT 1 FROM users WHERE is_admin = 1)");
+        return (long)command.ExecuteScalar()! == 1;
+    }
+
+    /// <summary>Every non-admin user with watched titles and hours per released category, in catalog order.</summary>
+    public List<UserSummary> GetUserSummaries()
+    {
+        using var connection = Open();
+        using var command = Command(connection, """
+            SELECT u.username, strftime('%Y-%m-%dT%H:%M:%SZ', u.created_at),
+                   (SELECT strftime('%Y-%m-%dT%H:%M:%SZ', MAX(updated_at)) FROM progress WHERE user_id = u.id),
+                   t.collection, COUNT(p.title_id), COUNT(*), COALESCE(SUM(CASE WHEN p.title_id IS NOT NULL THEN t.minutes END), 0) / 60.0
+            FROM users u
+            CROSS JOIN titles t
+            LEFT JOIN progress p ON p.user_id = u.id AND p.title_id = t.id AND p.status = 'Watched'
+            WHERE u.is_admin = 0 AND t.collection <> $announced
+            GROUP BY u.id, t.collection
+            ORDER BY u.id, MIN(t.position)
+            """, ("$announced", Announced));
+        using var reader = command.ExecuteReader();
+        var users = new List<UserSummary>();
+        while (reader.Read())
+        {
+            var username = reader.GetString(0);
+            if (users.Count == 0 || users[^1].Username != username)
+                users.Add(new UserSummary(username, reader.GetString(1), reader.IsDBNull(2) ? null : reader.GetString(2), []));
+            users[^1].Categories.Add(new CategoryTotal(reader.GetString(3), reader.GetInt32(4), reader.GetInt32(5), reader.GetDouble(6)));
+        }
+        return users;
     }
 
     static string NewStamp() => Guid.NewGuid().ToString("N");

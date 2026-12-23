@@ -151,6 +151,7 @@ $("password-form").onsubmit = async (event) => {
     await api("POST", "password", { current: form.current.value, new: form.new.value });
     $("password-dialog").close();
     toast("Password changed.");
+    await load();
   } catch (error) {
     if (error.status === 401) showAuth("Your session ended. Log in again.");
     else $("password-error").textContent = error.message;
@@ -165,15 +166,63 @@ async function load() {
   const data = await api("GET", "watchlist");
   // Skip stale data: the user switched accounts or changed something while this was loading.
   if (startedIn !== session || editsBefore !== edits) return;
+  if (data.isAdmin) return loadAdmin(data.username);
+  showTracker(data.username, false);
   titles = data.titles;
   for (const title of titles) title.savedStatus = title.status;
-  $("username").textContent = data.username;
-  $("auth").hidden = true;
-  $("tracker").hidden = false;
 
   fillCompanies();
   render();
 }
+
+function showTracker(username, isAdmin) {
+  $("username").textContent = username;
+  $("auth").hidden = true;
+  $("tracker").hidden = false;
+  $("categories").hidden = $("watchlist").hidden = isAdmin;
+  $("admin").hidden = !isAdmin;
+}
+
+// ---------- Admin ----------
+
+async function loadAdmin(username) {
+  const startedIn = session;
+  const { users, usesDefaultPassword } = await api("GET", "admin/users");
+  if (startedIn !== session) return;
+  showTracker(username, true);
+  $("admin-warning").hidden = !usesDefaultPassword;
+
+  const sum = (items, key) => items.reduce((total, item) => total + item[key], 0);
+  const rows = users
+    .map((user) => ({
+      ...user,
+      watched: sum(user.categories, "watched"),
+      count: sum(user.categories, "count"),
+      hours: sum(user.categories, "hours"),
+    }))
+    .sort((a, b) => b.hours - a.hours || a.username.localeCompare(b.username));
+  $("admin-summary").textContent = `${rows.length} ${rows.length === 1 ? "user" : "users"}`;
+  $("users").hidden = rows.length === 0;
+  if (!rows.length) return;
+
+  const date = (value) => (value ? new Date(value).toLocaleDateString(undefined, { dateStyle: "medium" }) : "Never");
+  const amount = ({ hours, watched, count }) => element("td", { className: "amount" },
+    formatDuration(hours), element("span", { textContent: `${watched}/${count}` }));
+  const heading = (text, className = "") => element("th", { scope: "col", textContent: text, className });
+  const names = rows[0].categories.map((category) => category.name);
+
+  $("users").replaceChildren(
+    element("thead", {}, element("tr", {}, heading("User"), heading("Total", "amount"),
+      ...names.map((name) => heading(name, "amount")), heading("Joined"), heading("Last update"))),
+    element("tbody", {}, ...rows.map((user) => element("tr", {},
+      element("th", { scope: "row", textContent: user.username }),
+      amount(user),
+      ...user.categories.map(amount),
+      element("td", { textContent: date(user.joined) }),
+      element("td", { textContent: date(user.lastActive) })))));
+}
+
+// ---------- Watchlist ----------
 
 /** Company options, most titles first, e.g. "Marvel Studios (66)". */
 function fillCompanies() {

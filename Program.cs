@@ -15,6 +15,12 @@ var db = new Database(Path.Combine(dataDir, "marathon.db"));
 db.Initialize(Path.Combine(builder.Environment.ContentRootPath, "catalog.json"));
 var hasher = new PasswordHasher<string>();
 
+// Create the admin account on first start. Its password can then be changed from the admin page.
+var adminName = builder.Configuration["Admin:Username"] ?? "admin";
+var adminPassword = builder.Configuration["Admin:Password"] ?? "admin";
+if (!db.HasAdmin() && db.CreateUser(adminName, hasher.HashPassword(adminName, adminPassword), isAdmin: true) is null)
+    Console.Error.WriteLine($"No admin account was created: '{adminName}' is already a normal user. Set Admin:Username to another name.");
+
 // Admin command: dotnet run -- reset-password <username>
 if (args is ["reset-password", var target])
 {
@@ -45,6 +51,11 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
     options.Events.OnRedirectToLogin = context =>
     {
         context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+        return Task.CompletedTask;
+    };
+    options.Events.OnRedirectToAccessDenied = context =>
+    {
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
         return Task.CompletedTask;
     };
     options.Events.OnValidatePrincipal = context =>
@@ -117,8 +128,15 @@ var api = app.MapGroup("/api").RequireAuthorization();
 api.MapGet("/watchlist", (ClaimsPrincipal me) => new
 {
     Username = me.Identity!.Name,
+    IsAdmin = me.IsInRole("admin"),
     Titles = db.GetWatchlist(UserId(me)),
 });
+
+api.MapGet("/admin/users", (ClaimsPrincipal me) => new
+{
+    Users = db.GetUserSummaries(),
+    UsesDefaultPassword = PasswordMatches(db.FindUser(UserId(me))!, adminPassword),
+}).RequireAuthorization(policy => policy.RequireRole("admin"));
 
 api.MapPut("/titles/{id:long}/status", (long id, StatusUpdate body, ClaimsPrincipal me) =>
 {
@@ -156,6 +174,7 @@ static Task SignIn(HttpContext http, User user)
         new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
         new Claim(ClaimTypes.Name, user.Username),
         new Claim("stamp", user.Stamp),
+        new Claim(ClaimTypes.Role, user.IsAdmin ? "admin" : "user"),
     ], CookieAuthenticationDefaults.AuthenticationScheme);
     return http.SignInAsync(new ClaimsPrincipal(identity), new AuthenticationProperties { IsPersistent = true });
 }
