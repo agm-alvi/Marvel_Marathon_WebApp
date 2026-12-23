@@ -163,8 +163,21 @@ async function load() {
   const chosen = select.value;
   select.replaceChildren(new Option("All collections", ""), ...collections().map((name) => new Option(name)));
   select.value = chosen;
+  fillCompanies();
   renderSummary();
   renderList();
+}
+
+/** Company options, most titles first, e.g. "Marvel Studios (66)". */
+function fillCompanies() {
+  const counts = new Map();
+  for (const name of titles.flatMap((title) => title.companies)) counts.set(name, (counts.get(name) ?? 0) + 1);
+  const select = $("filter-company");
+  const chosen = select.value;
+  select.replaceChildren(new Option("All companies", ""), ...[...counts]
+    .sort(([a, countA], [b, countB]) => countB - countA || a.localeCompare(b))
+    .map(([name, count]) => new Option(`${name} (${count})`, name)));
+  select.value = chosen;
 }
 
 const collections = () => [...new Set(titles.map((title) => title.collection))];
@@ -227,11 +240,13 @@ function renderSummary() {
 function renderList() {
   const search = $("search").value.trim().toLowerCase();
   const collection = $("filter-collection").value;
+  const company = $("filter-company").value;
   const status = $("filter-status").value;
   const visible = titles.filter((title) =>
     (!collection || title.collection === collection)
+    && (!company || title.companies.includes(company))
     && (!status || title.status === status)
-    && `${title.title} ${title.year}`.toLowerCase().includes(search));
+    && `${title.title} ${title.year} ${title.companies.join(" ")}`.toLowerCase().includes(search));
 
   $("list").replaceChildren(...collections().flatMap((name) => {
     const group = visible.filter((title) => title.collection === name);
@@ -271,7 +286,8 @@ function renderTitle(title) {
   title.row = element("li", { className: "title" },
     element("div", { className: "name" },
       element("b", { textContent: title.title }),
-      element("span", { textContent: `${title.year}, ${title.format}` })),
+      element("span", { textContent: `${title.year}, ${title.format}` }),
+      element("span", { textContent: title.companies.join(", ") })),
     element("label", { className: "runtime" }, input, "hrs"),
     status);
   updateRow(title);
@@ -303,11 +319,12 @@ function parseRuntime(text) {
 }
 
 function clearFilters() {
-  $("search").value = $("filter-collection").value = $("filter-status").value = "";
+  $("search").value = $("filter-collection").value = $("filter-company").value = $("filter-status").value = "";
 }
 
 $("search").oninput = renderList;
 $("filter-collection").onchange = renderList;
+$("filter-company").onchange = renderList;
 $("filter-status").onchange = renderList;
 $("clear-filters").onclick = () => {
   clearFilters();

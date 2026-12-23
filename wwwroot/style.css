@@ -79,7 +79,7 @@ form label { display: grid; gap: 4px; font-weight: 600; }
 /* Filters */
 .filters {
   position: sticky; top: 0; z-index: 1;
-  display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 12px;
+  display: grid; grid-template-columns: 1.5fr 1fr 1fr 1.2fr; gap: 12px;
   margin: 28px -24px 0; padding: 12px 24px;
   background: var(--board); border-bottom: 2px solid var(--ink);
 }
@@ -127,10 +127,9 @@ dialog::backdrop { background: rgb(21 23 28 / .5); }
 @media (max-width: 760px) {
   .top, #tracker > main { padding-inline: 16px; }
   .strip-row { grid-template-columns: 1fr; }
-  .filters { grid-template-columns: 1fr 1fr; margin-inline: -16px; padding-inline: 16px; gap: 8px 12px; }
-  .filters label:first-child { grid-column: 1 / -1; }
+  .filters { position: static; grid-template-columns: 1fr 1fr; margin-inline: -16px; padding-inline: 16px; gap: 8px 12px; }
+  .filters label:first-child, .filters label:last-child { grid-column: 1 / -1; }
   .title { grid-template-columns: 1fr auto; padding: 12px 0; }
   .status { grid-column: 1 / -1; }
   .status button { flex: 1; min-height: 42px; padding-inline: 4px; }
 }
-@media (max-width: 760px) and (max-height: 500px) { .filters { position: static; } }

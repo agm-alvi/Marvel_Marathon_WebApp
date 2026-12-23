@@ -48,7 +48,7 @@
       <section aria-labelledby="list-title">
         <h2 id="list-title" class="sr-only">Watchlist</h2>
         <div class="filters">
-          <label>Search <input id="search" type="search" placeholder="Title or year"></label>
+          <label>Search <input id="search" type="search" placeholder="Title, year or company"></label>
           <label>Collection <select id="filter-collection"><option value="">All collections</option></select></label>
           <label>Status
             <select id="filter-status">
@@ -58,6 +58,7 @@
               <option>Watched</option>
             </select>
           </label>
+          <label>Production company <select id="filter-company"></select></label>
         </div>
         <div id="list"></div>
         <p id="empty" hidden>No titles match. <button id="clear-filters" class="link">Clear filters</button></p>

@@ -1,9 +1,9 @@
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 
-record CatalogEntry(string Collection, string Title, int Year, string Format);
+record CatalogEntry(string Collection, string Title, int Year, string Format, string[] Companies);
 record User(long Id, string Username, string PasswordHash, string Stamp);
-record TitleRow(long Id, string Collection, string Title, int Year, string Format, double? Runtime, string Status);
+record TitleRow(long Id, string Collection, string Title, int Year, string Format, double? Runtime, string Status, string[] Companies);
 
 /// <summary>All SQL lives here. Each call opens a pooled connection, so instances are thread-safe.</summary>
 class Database(string path)
@@ -39,7 +39,7 @@ class Database(string path)
         return command.ExecuteNonQuery();
     }
 
-    /// <summary>Creates tables and syncs the catalog. Entries are only ever added or updated, so progress is never lost.</summary>
+    /// <summary>Creates tables and syncs the catalog. Titles are only ever added or updated, so progress is never lost.</summary>
     public void Initialize(string catalogPath)
     {
         Execute("""
@@ -61,6 +61,16 @@ class Database(string path)
                 runtime_hours REAL,
                 UNIQUE (collection, title, year)
             );
+            CREATE TABLE IF NOT EXISTS companies (
+                id   INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL UNIQUE
+            );
+            CREATE TABLE IF NOT EXISTS title_companies (
+                title_id   INTEGER NOT NULL REFERENCES titles(id) ON DELETE CASCADE,
+                company_id INTEGER NOT NULL REFERENCES companies(id),
+                position   INTEGER NOT NULL,
+                PRIMARY KEY (title_id, company_id)
+            );
             CREATE TABLE IF NOT EXISTS progress (
                 user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                 title_id   INTEGER NOT NULL REFERENCES titles(id) ON DELETE CASCADE,
@@ -81,13 +91,31 @@ class Database(string path)
                 VALUES ($collection, $title, $year, $format, $position)
                 ON CONFLICT (collection, title, year)
                 DO UPDATE SET format = excluded.format, position = excluded.position
+                RETURNING id
                 """,
                 ("$collection", entry.Collection), ("$title", entry.Title), ("$year", entry.Year),
                 ("$format", entry.Format), ("$position", i));
             command.Transaction = transaction;
-            command.ExecuteNonQuery();
+            SetCompanies(connection, transaction, (long)command.ExecuteScalar()!, entry.Companies);
         }
         transaction.Commit();
+    }
+
+    static void SetCompanies(SqliteConnection connection, SqliteTransaction transaction, long titleId, string[] companies)
+    {
+        using var clear = Command(connection, "DELETE FROM title_companies WHERE title_id = $title", ("$title", titleId));
+        clear.Transaction = transaction;
+        clear.ExecuteNonQuery();
+        for (var i = 0; i < companies.Length; i++)
+        {
+            using var insert = Command(connection, """
+                INSERT INTO companies (name) VALUES ($name) ON CONFLICT (name) DO NOTHING;
+                INSERT INTO title_companies (title_id, company_id, position)
+                SELECT $title, id, $position FROM companies WHERE name = $name;
+                """, ("$name", companies[i]), ("$title", titleId), ("$position", i));
+            insert.Transaction = transaction;
+            insert.ExecuteNonQuery();
+        }
     }
 
     User? FindUser(string where, object value)
@@ -128,7 +156,10 @@ class Database(string path)
     {
         using var connection = Open();
         using var command = Command(connection, """
-            SELECT t.id, t.collection, t.title, t.year, t.format, t.runtime_hours, COALESCE(p.status, $default)
+            SELECT t.id, t.collection, t.title, t.year, t.format, t.runtime_hours, COALESCE(p.status, $default),
+                   (SELECT json_group_array(c.name ORDER BY tc.position)
+                    FROM title_companies tc JOIN companies c ON c.id = tc.company_id
+                    WHERE tc.title_id = t.id)
             FROM titles t
             LEFT JOIN progress p ON p.title_id = t.id AND p.user_id = $user
             ORDER BY t.position
@@ -138,7 +169,8 @@ class Database(string path)
         while (reader.Read())
         {
             rows.Add(new TitleRow(reader.GetInt64(0), reader.GetString(1), reader.GetString(2), reader.GetInt32(3),
-                reader.GetString(4), reader.IsDBNull(5) ? null : reader.GetDouble(5), reader.GetString(6)));
+                reader.GetString(4), reader.IsDBNull(5) ? null : reader.GetDouble(5), reader.GetString(6),
+                JsonSerializer.Deserialize<string[]>(reader.GetString(7))!));
         }
         return rows;
     }
