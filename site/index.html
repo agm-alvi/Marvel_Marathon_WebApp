@@ -53,6 +53,12 @@
     <nav id="categories" aria-label="Categories"><div id="tabs"></div></nav>
 
     <main id="watchlist">
+      <div id="verify" class="notice" hidden>
+        <p>Confirm your email address so friends can find you by it.
+          <span id="verify-google-hint">With Google it takes one step, and you then log in with Google instead of your password.</span></p>
+        <button id="verify-google" class="small strong">Continue with Google</button>
+        <button id="send-verification" class="small">Email me a link</button>
+      </div>
       <section aria-labelledby="summary-title">
         <h2 id="summary-title" class="sr-only">Progress</h2>
         <div id="headline">
@@ -87,8 +93,6 @@
 
     <main id="friends" hidden>
       <h2>Friends</h2>
-      <p id="verify" class="notice" hidden>Confirm your email address so friends can find you by it.
-        <button id="send-verification" class="link">Send me a link</button></p>
 
       <section aria-labelledby="add-title">
         <h3 id="add-title">Add a friend</h3>

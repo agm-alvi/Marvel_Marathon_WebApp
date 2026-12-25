@@ -1,6 +1,8 @@
 import * as backend from "./backend.js";
 import { refreshFriends, startFriends, stopFriends } from "./friends.js";
-import { $, element, formatDuration, hideToast, measure, placePopover, toast } from "./ui.js";
+import {
+  $, describeProgress, element, formatDuration, hideToast, measure, placePopover, progress, seasonKey, toast,
+} from "./ui.js";
 
 const ANNOUNCED = "Announced"; // Not out yet: shown with a release date, left out of totals.
 // Label, value to sort by, and direction. The catalog is loaded oldest first.
@@ -33,8 +35,8 @@ async function loadCatalog() {
       ...entry,
       release: entry.release ?? null,
       runtime: entry.minutes ? entry.minutes / 60 : null,
-      status: entry.collection === ANNOUNCED ? null : "Not watched",
     }))
+    .map((title) => Object.assign(title, isReleased(title) ? progress(title, {}) : { status: null }))
     .sort((a, b) => order.indexOf(a.collection) - order.indexOf(b.collection) || (a.year ?? 0) - (b.year ?? 0));
 }
 
@@ -43,9 +45,9 @@ async function loadCatalog() {
 function applyStatuses(statuses) {
   let changed = false;
   for (const title of titles.filter(isReleased)) {
-    const next = statuses[title.id] ?? "Not watched";
-    if (title.status === next) continue;
-    title.status = next;
+    const next = progress(title, statuses);
+    if (title.status === next.status && String(title.seasonsDone) === String(next.seasonsDone)) continue;
+    Object.assign(title, next);
     // Rows are updated in place: they stay put even if they no longer match the status filter.
     if (title.row) updateRow(title);
     changed = true;
@@ -53,8 +55,13 @@ function applyStatuses(statuses) {
   return changed;
 }
 
-function saveStatus(title, value) {
-  backend.saveStatuses(user.uid, { [title.id]: value })
+/** Seasons are only saved one by one while a show is watched in part. */
+function saveStatus(title, value, seasonsDone = []) {
+  const statuses = { [title.id]: value };
+  for (const index of title.seasonsDone.keys()) {
+    statuses[seasonKey(title, index)] = value === "In progress" && seasonsDone[index] ? "Watched" : "Not watched";
+  }
+  backend.saveStatuses(user.uid, statuses)
     .catch((error) => toast(`${title.title} was not saved. ${backend.describeError(error)}`));
 }
 
@@ -172,10 +179,10 @@ function openTracker(profile) {
       $("tracker").hidden = false;
       fillCompanies();
       render();
-      startFriends(user, titles.filter(isReleased), showView);
+      startFriends(user, titles.filter(isReleased), statuses, showView);
     } else if (changed) {
       renderProgress();
-      refreshFriends();
+      refreshFriends(statuses);
     }
   }, (error) => showAuth(backend.describeError(error)));
 }
@@ -184,6 +191,7 @@ function openTracker(profile) {
 function showView(name) {
   for (const id of ["watchlist", "friends", "compare", "admin"]) $(id).hidden = id !== name;
   $("categories").hidden = name !== "watchlist";
+  if (name === "watchlist" || name === "friends") $(name).prepend($("verify"));
   $("open-watchlist").ariaCurrent = name === "watchlist" ? "page" : null;
   $("open-friends").ariaCurrent = name === "friends" || name === "compare" ? "page" : null;
 }
@@ -253,12 +261,13 @@ const inTab = (title) => !collection || title.collection === collection;
 function totals(group) {
   const sum = (items) => items.reduce((hours, title) => hours + (title.runtime ?? 0), 0);
   const watched = group.filter((title) => title.status === "Watched");
+  const watchedHours = group.reduce((hours, title) => hours + (title.hours ?? 0), 0);
   return {
     count: group.length,
     watched: watched.length,
     percent: group.length ? Math.round((watched.length / group.length) * 100) : 0,
-    watchedHours: sum(watched),
-    remainingHours: sum(group) - sum(watched),
+    watchedHours,
+    remainingHours: sum(group) - watchedHours,
   };
 }
 
@@ -327,8 +336,9 @@ function renderSquares(name, group) {
   return element("section", {},
     element("h3", {}, name, element("span", { textContent: `${watched}/${group.length}` })),
     element("div", { className: "squares" }, ...group.map((title) => {
-      const square = element("i", { title: `${title.title} (${title.year}): ${title.status}` });
+      const square = element("i", { title: `${title.title} (${title.year}): ${describeProgress(title)}` });
       square.dataset.status = title.status;
+      square.style.setProperty("--done", `${title.percent}%`);
       return square;
     })));
 }
@@ -343,7 +353,7 @@ function renderNext() {
   $("next").hidden = next.length === 0;
   $("next-list").replaceChildren(...next.map((title) => element("li", {},
     element("b", { textContent: title.title }),
-    element("span", { textContent: [title.status === "In progress" && "In progress", title.year, describeLength(title)].filter(Boolean).join(", ") }),
+    element("span", { textContent: [title.status === "In progress" && describeProgress(title), title.year, title.hours ? `${formatDuration(title.runtime - title.hours)} left` : describeLength(title)].filter(Boolean).join(", ") }),
     element("button", {
       type: "button",
       className: "primary",
@@ -437,6 +447,25 @@ function describeTitle(title) {
     describeCompanies(title.companies));
 }
 
+/** A menu that opens under a show, with a checkbox and the length of each season. */
+function renderSeasons(title) {
+  return element("details", { className: "seasons" },
+    element("summary", {}, element("span", { className: "season-count" })),
+    element("div", { role: "group", ariaLabel: `Seasons of ${title.title}` },
+      ...title.seasonMinutes.map((minutes, index) => element("label", {},
+        element("input", { type: "checkbox", onchange: (event) => markSeason(title, index, event.target.checked) }),
+        `Season ${index + 1}`,
+        element("span", { textContent: formatDuration(minutes / 60) })))));
+}
+
+function markSeason(title, index, watched) {
+  const seasonsDone = title.seasonsDone.with(index, watched);
+  const value = seasonsDone.every(Boolean) ? "Watched" : seasonsDone.includes(true) ? "In progress" : "Not watched";
+  const length = formatDuration(title.seasonMinutes[index] / 60);
+  save(title, value, `${title.title} season ${index + 1}: ${watched ? `watched, ${length} added` : `back to not watched, ${length} removed`}`,
+    seasonsDone);
+}
+
 function renderTitle(title) {
   if (!isReleased(title)) {
     return element("li", { className: "title announced" }, describeTitle(title),
@@ -451,36 +480,52 @@ function renderTitle(title) {
       onclick: () => mark(title, title.status === "Watched" ? "Not watched" : "Watched"),
     }),
     describeTitle(title),
-    element("span", { className: "duration", textContent: describeLength(title) }),
+    element("div", { className: "duration" }, describeLength(title), element("span")),
     element("button", {
       type: "button",
       className: "progress",
       onclick: () => mark(title, title.status === "In progress" ? "Not watched" : "In progress"),
     }));
+  if (title.seasonMinutes) title.row.querySelector(".name").append(renderSeasons(title));
   updateRow(title);
   return title.row;
 }
 
 function updateRow(title) {
   title.row.dataset.status = title.status;
+  title.row.style.setProperty("--done", `${title.percent}%`);
   title.row.querySelector(".tick").ariaPressed = String(title.status === "Watched");
   const started = title.status === "In progress";
   const progress = title.row.querySelector(".progress");
   progress.textContent = started ? "In progress" : "Start";
   progress.ariaLabel = started ? `In progress: ${title.title}. Set back to not watched` : `Start ${title.title}`;
+
+  // Once a season is ticked, the seasons decide whether the show is in progress.
+  const partial = started && title.hours > 0;
+  title.row.toggleAttribute("data-partial", partial);
+  title.row.querySelector(".duration span").textContent = partial ? `${formatDuration(title.hours)} watched` : "";
+  if (!title.seasonMinutes) return;
+  const done = title.seasonsDone.filter(Boolean).length;
+  title.row.querySelector(".season-count").textContent = `Seasons: ${done} of ${title.seasonsDone.length} watched`;
+  title.row.querySelectorAll(".seasons input").forEach((box, index) => (box.checked = title.seasonsDone[index]));
 }
 
-/** Saves a new status and offers to undo it. */
+/** Marks a whole title. */
 function mark(title, value) {
-  const previous = title.status;
-  saveStatus(title, value);
   const messages = {
-    "Watched": `${title.title}: watched, ${describeLength(title)} added`,
+    "Watched": `${title.title}: watched, ${formatDuration(title.runtime - title.hours)} added`,
     "In progress": `${title.title}: in progress`,
     "Not watched": `${title.title}: back to not watched`,
   };
+  save(title, value, messages[value]);
+}
+
+/** Saves a new status and offers to undo it. */
+function save(title, value, message, seasonsDone) {
+  const previous = [title.status, title.seasonsDone];
+  saveStatus(title, value, seasonsDone);
   const offline = navigator.onLine ? "" : ". You are offline, so it will sync later";
-  toast(messages[value] + offline, () => saveStatus(title, previous));
+  toast(message + offline, () => saveStatus(title, ...previous));
 }
 
 function resetView() {

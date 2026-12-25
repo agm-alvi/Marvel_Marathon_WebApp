@@ -1,9 +1,10 @@
 // The Friends page, the compare page and the notification box.
 import * as backend from "./backend.js";
-import { $, element, formatDuration, measure, placePopover, toast } from "./ui.js";
+import { $, describeProgress, element, formatDuration, measure, placePopover, progress, toast } from "./ui.js";
 
 let user = null;
-let titles = []; // Released titles only. Their "status" is the user's own.
+let titles = []; // Released titles only.
+let mine = {}; // The user's own saved statuses.
 let showView = () => {};
 let friendships = []; // Requests in both directions, and friends.
 let lists = new Map(); // Friend's uid to { statuses, finished }, or null while loading.
@@ -18,12 +19,13 @@ const friends = () => friendships.filter((friendship) => friendship.accepted);
 const run = (action) => action.catch((error) => toast(backend.describeError(error)));
 const button = (textContent, onclick, props = {}) => element("button", { type: "button", textContent, onclick, ...props });
 
-export function startFriends(currentUser, releasedTitles, openView) {
+export function startFriends(currentUser, releasedTitles, statuses, openView) {
   stopFriends();
   user = currentUser;
   titles = releasedTitles;
   showView = openView;
   $("verify").hidden = user.emailVerified;
+  $("verify-google").hidden = $("verify-google-hint").hidden = !/@(gmail|googlemail)\.com$/i.test(user.email);
   stopWatching = [
     backend.watchFriendships(user.uid, onFriendships, console.error),
     backend.watchSeen(user.uid, (time) => {
@@ -31,7 +33,7 @@ export function startFriends(currentUser, releasedTitles, openView) {
       renderNotices();
     }),
   ];
-  refreshFriends();
+  refreshFriends(statuses);
 }
 
 export function stopFriends() {
@@ -73,8 +75,9 @@ function onFriendships(latest) {
   refreshFriends();
 }
 
-/** Call after the user's own statuses change too. */
-export function refreshFriends() {
+/** Call with the user's own statuses after they change. */
+export function refreshFriends(statuses = mine) {
+  mine = statuses;
   if (!user) return;
   renderFriends();
   renderCompare();
@@ -93,6 +96,8 @@ $("friend-search").onsubmit = (event) => {
   }));
 };
 
+// Reloads because Firebase doesn't announce a new login by the same user.
+$("verify-google").onclick = () => run(backend.verifyWithGoogle().then(() => location.reload()));
 $("send-verification").onclick = () => run(backend.resendVerification()
   .then(() => toast("Link sent. Open it, then refresh this page. Check your spam folder too.")));
 
@@ -104,7 +109,7 @@ function renderFriends() {
   if (results) {
     $("results").replaceChildren(...(results.length
       ? results.map((person) => row(person.name, "", ...actionsFor(person)))
-      : [element("li", { textContent: "Nobody found. Check the spelling, or ask for the email address they log in with." })]));
+      : [element("li", { textContent: "Nobody found. Try their full email address. If they have not used the site lately, ask them to open it once so they can be found." })]));
   }
 
   $("incoming").hidden = !incoming.length;
@@ -179,7 +184,6 @@ function renderCompare() {
   if (!list) return;
 
   const names = [...new Set(titles.map((title) => title.collection))];
-  const mine = Object.fromEntries(titles.map((title) => [title.id, title.status]));
   const theirs = list.statuses;
   const firstName = friend.name.split(" ")[0]; // Where space is short.
 
@@ -198,7 +202,7 @@ function renderCompare() {
     select.replaceChildren(new Option("All categories", ""), ...names.map((name) => new Option(name)));
   }
   const group = titles.filter((title) => !select.value || title.collection === select.value);
-  const saw = (statuses, title) => statuses[title.id] === "Watched";
+  const saw = (statuses, title) => progress(title, statuses).status === "Watched";
   const filters = {
     all: ["All", () => true],
     both: ["Both watched", (title) => saw(mine, title) && saw(theirs, title)],
@@ -214,9 +218,12 @@ function renderCompare() {
     }, { value, ariaPressed: String(value === filter) })));
   if (focused) $("compare-filters").querySelector(`[value="${focused}"]`)?.focus();
 
-  const mark = (who, status = "Not watched") => {
-    const cell = element("span", { className: "mark", role: "img", ariaLabel: `${who}: ${status}`, title: `${who}: ${status}` });
-    cell.dataset.status = status;
+  const mark = (who, title, statuses) => {
+    const reached = progress(title, statuses);
+    const label = `${who}: ${describeProgress(reached)}`;
+    const cell = element("span", { className: "mark", role: "img", ariaLabel: label, title: label });
+    cell.dataset.status = reached.status;
+    cell.style.setProperty("--done", `${reached.percent}%`);
     return cell;
   };
   const visible = group.filter(filters[filter][1]);
@@ -229,7 +236,7 @@ function renderCompare() {
       element("ul", {}, ...rows.map((title) => element("li", {},
         element("div", { className: "compare-name" }, element("b", { textContent: title.title }),
           element("span", { textContent: `${title.year}, ${formatDuration(title.runtime)}` })),
-        mark("You", mine[title.id]), mark(friend.name, theirs[title.id])))),
+        mark("You", title, mine), mark(friend.name, title, theirs)))),
     ] : [];
   }));
 }

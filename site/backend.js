@@ -3,6 +3,8 @@
  *
  * users/{uid}         A watchlist, readable by friends. "statuses" maps title ids to "Watched" or "In progress";
  *                     titles missing from it are not watched. "finished" maps title ids to when they were finished.
+ *                     A show watched in part is "In progress", and each watched season has its own entry, such as
+ *                     "loki-2021-season-1": "Watched". A show watched in full has no season entries.
  * profiles/{uid}      Name and search terms, for finding people by name.
  * emails/{email}      Finds one person by exact email address.
  * friendships/{a_b}   A friend request, or a friendship once accepted.
@@ -115,6 +117,13 @@ export const logIn = (email, password) => signInWithEmailAndPassword(auth, email
 export const logInWithGoogle = () => signInWithPopup(auth, new GoogleAuthProvider());
 export const resetPassword = (email) => sendPasswordResetEmail(auth, email);
 export const resendVerification = () => sendEmailVerification(auth.currentUser);
+
+/** Logging in with Google confirms the address. The account and its list stay the same if the addresses match. */
+export function verifyWithGoogle() {
+  const google = new GoogleAuthProvider();
+  google.setCustomParameters({ login_hint: auth.currentUser.email });
+  return signInWithPopup(auth, google);
+}
 export const logOut = () => signOut(auth);
 
 export async function changePassword(current, next) {

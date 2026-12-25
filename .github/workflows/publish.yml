@@ -26,6 +26,7 @@ jobs:
           jq -e 'all(.[]; .id and .collection and .title and .format and .companies)' site/marvel_catalog.json
           jq -e '(map(.id) | length) == (map(.id) | unique | length)' site/marvel_catalog.json
           jq -e 'all(.[] | select(.collection != "Announced"); .year and .minutes)' site/marvel_catalog.json
+          jq -e 'all(.[] | select(.collection != "Announced" and (.seasons // 1) > 1); (.seasonMinutes | length) == .seasons and (.seasonMinutes | add) == .minutes)' site/marvel_catalog.json
       # Browsers keep files for ten minutes. A new address per version stops them mixing old and new files.
       - name: Add the version to file addresses
         run: |

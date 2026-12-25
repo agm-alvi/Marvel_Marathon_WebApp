@@ -10,7 +10,10 @@ Based on `Marvel_Watch_Tracker.xlsx`.
 
 ## How it works
 
-- Tick a title to mark it Watched, or press Start to mark it In progress. Only Watched titles count towards your hours.
+- Tick a title to mark it Watched, or press Start to mark it In progress.
+- Shows with more than one season have a Seasons menu for ticking them one by one. Ticking the show marks every season.
+- Hours count Watched titles and watched seasons. A started title's square is part yellow, by how much of it is watched,
+  and part blue. If nothing is finished yet, it is drawn as halfway through the film or the first season.
 - Your list is private to you and your friends. Admins can also see everyone's name, email and totals.
 - Friends: search by name or exact email and send a request. Once it is accepted, you can both compare lists.
 - The bell shows friend requests and what friends have finished since you became friends. It only updates while the site
@@ -47,7 +50,9 @@ They see **All users** in the menu under their name after refreshing the site. T
 Every title needs a unique `id`. Progress is stored under it, so **never change the `id` of a title that is already out**.
 Everything else can be edited freely. The publish step checks the file and stops if something is missing.
 
-- **New season:** change the show's `seasons` and its `minutes`, the total length of all episodes.
+- **New season:** change the show's `seasons` and `minutes`, the total length of all episodes, and add the season's
+  length to `seasonMinutes`. These must add up to `minutes`. Shows with one season don't need `seasonMinutes`.
+  Anyone who had marked the whole show Watched keeps it as Watched, including the new season.
 - **Announced title comes out:** change its `collection`, for example to `MCU Movies`, and replace `release` with `year`
   and `minutes`.
 - **New announcement:** add a line with `"collection": "Announced"`. `release` can be `"2027"`, `"2027-10"`, `"2027-12-17"`
