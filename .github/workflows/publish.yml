@@ -26,6 +26,11 @@ jobs:
           jq -e 'all(.[]; .id and .collection and .title and .format and .companies)' site/catalog.json
           jq -e '(map(.id) | length) == (map(.id) | unique | length)' site/catalog.json
           jq -e 'all(.[] | select(.collection != "Announced"); .year and .minutes)' site/catalog.json
+      # Browsers keep files for ten minutes. A new address per version stops them mixing old and new files.
+      - name: Add the version to file addresses
+        run: |
+          sed -i -E "s#(from \"\./[a-z-]+\.js)\"#\1?v=$GITHUB_SHA\"#" site/*.js
+          sed -i -E "s#(src=\"app\.js|href=\"style\.css)\"#\1?v=$GITHUB_SHA\"#" site/index.html
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

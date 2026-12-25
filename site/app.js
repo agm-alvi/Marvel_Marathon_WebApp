@@ -1,4 +1,6 @@
 import * as backend from "./backend.js";
+import { refreshFriends, startFriends, stopFriends } from "./friends.js";
+import { $, element, formatDuration, hideToast, measure, placePopover, toast } from "./ui.js";
 
 const ANNOUNCED = "Announced"; // Not out yet: shown with a release date, left out of totals.
 // Label, value to sort by, and direction. The catalog is loaded oldest first.
@@ -10,7 +12,6 @@ const SORTS = {
   "length-asc": ["Shortest first", (title) => title.runtime, 1],
   "length-desc": ["Longest first", (title) => title.runtime, -1],
 };
-const $ = (id) => document.getElementById(id);
 
 let titles = [];
 let user = null;
@@ -61,6 +62,7 @@ function saveStatus(title, value) {
 
 function showAuth(message = "") {
   stopWatching();
+  stopFriends();
   user = null;
   $("list").replaceChildren();
   $("password-dialog").close();
@@ -159,10 +161,10 @@ function openTracker(profile) {
   $("username").textContent = user.name;
   $("open-password").hidden = !user.hasPassword;
   $("open-admin").hidden = !user.isAdmin;
-  showAdmin(false);
+  showView("watchlist");
 
   let first = true;
-  stopWatching = backend.watchStatuses(user.uid, (statuses) => {
+  stopWatching = backend.watchList(user.uid, ({ statuses }) => {
     const changed = applyStatuses(statuses);
     if (first) {
       first = false;
@@ -170,25 +172,33 @@ function openTracker(profile) {
       $("tracker").hidden = false;
       fillCompanies();
       render();
+      startFriends(user, titles.filter(isReleased), showView);
     } else if (changed) {
       renderProgress();
+      refreshFriends();
     }
   }, (error) => showAuth(backend.describeError(error)));
 }
 
-// ---------- Admin ----------
-
-function showAdmin(value) {
-  $("categories").hidden = $("watchlist").hidden = value;
-  $("admin").hidden = !value;
-  $("open-admin").textContent = value ? "My watchlist" : "Users";
+/** Shows one page: "watchlist", "friends", "compare" or "admin". */
+function showView(name) {
+  for (const id of ["watchlist", "friends", "compare", "admin"]) $(id).hidden = id !== name;
+  $("categories").hidden = name !== "watchlist";
+  $("open-watchlist").ariaCurrent = name === "watchlist" ? "page" : null;
+  $("open-friends").ariaCurrent = name === "friends" || name === "compare" ? "page" : null;
 }
 
+$("open-watchlist").onclick = () => showView("watchlist");
+$("open-friends").onclick = () => showView("friends");
+placePopover($("menu"), $("open-menu"));
+$("menu").onclick = () => $("menu").hidePopover();
+
+// ---------- Admin ----------
+
 $("open-admin").onclick = async () => {
-  if (!$("admin").hidden) return showAdmin(false);
   try {
     renderUsers(await backend.listUsers());
-    showAdmin(true);
+    showView("admin");
   } catch (error) {
     toast(backend.describeError(error));
   }
@@ -197,10 +207,6 @@ $("open-admin").onclick = async () => {
 function renderUsers(users) {
   const released = titles.filter(isReleased);
   const names = [...new Set(released.map((title) => title.collection))];
-  const measure = (group, statuses) => {
-    const watched = group.filter((title) => statuses[title.id] === "Watched");
-    return { count: group.length, watched: watched.length, hours: watched.reduce((sum, title) => sum + title.runtime, 0) };
-  };
   const rows = users
     .map((person) => ({
       ...person,
@@ -243,21 +249,6 @@ function fillCompanies() {
 const collections = () => [...new Set(titles.map((title) => title.collection))];
 const isReleased = (title) => title.collection !== ANNOUNCED;
 const inTab = (title) => !collection || title.collection === collection;
-
-function element(tag, props = {}, ...children) {
-  const node = Object.assign(document.createElement(tag), props);
-  node.append(...children);
-  return node;
-}
-
-/** 2.1 becomes "2h 6m". */
-function formatDuration(hours) {
-  const minutes = Math.round(hours * 60);
-  const parts = [];
-  if (minutes >= 60) parts.push(`${Math.floor(minutes / 60)}h`);
-  if (minutes % 60 || !minutes) parts.push(`${minutes % 60}m`);
-  return parts.join(" ");
-}
 
 function totals(group) {
   const sum = (items) => items.reduce((hours, title) => hours + (title.runtime ?? 0), 0);
@@ -509,23 +500,6 @@ $("clear-filters").onclick = () => {
   render();
   $("search").focus();
 };
-
-let toastTimer;
-function toast(message, undo) {
-  $("toast-text").textContent = message;
-  $("toast-undo").hidden = !undo;
-  $("toast-undo").onclick = () => {
-    undo();
-    hideToast();
-  };
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(hideToast, 6000);
-}
-
-function hideToast() {
-  $("toast-text").textContent = "";
-  $("toast-undo").hidden = true;
-}
 
 // Keep the total in view while the headline is scrolled away.
 new IntersectionObserver(([entry]) => {

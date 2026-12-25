@@ -6,11 +6,15 @@ Based on `Marvel_Watch_Tracker.xlsx`.
 - **Site:** plain HTML, CSS and JavaScript in `site`, published by GitHub Pages. There is no server and no build step.
 - **Titles:** `site/catalog.json`. Edit it on GitHub and the site updates within a few minutes.
 - **Accounts and progress:** Firebase Authentication and Firestore. `firestore.rules` decides who can read and write what.
+  **Pushing to GitHub does not publish it.** After changing it, paste it into the Firebase console again (step 5 below), before pushing the site.
 
 ## How it works
 
 - Tick a title to mark it Watched, or press Start to mark it In progress. Only Watched titles count towards your hours.
-- Your list is private, except that admins can see everyone's name, email and totals on the Users page.
+- Your list is private to you and your friends. Admins can also see everyone's name, email and totals.
+- Friends: search by name or exact email and send a request. Once it is accepted, you can both compare lists.
+- The bell shows friend requests and what friends have finished since you became friends. It only updates while the site
+  is open; nothing is sent by email or to phones.
 - Show lengths are estimates: episodes times typical episode length.
 - Announced titles are not out yet. They can't be marked and don't count towards totals.
 - Lengths, companies, seasons and release dates come mostly from Wikipedia (December 2026).
@@ -36,7 +40,7 @@ https://agm-alvi.github.io/Marvel_Marathon_WebApp/.
 2. In the Firebase console, open Authentication > Users and copy their **User UID**.
 3. In Firestore, create a collection called `admins` with a document whose ID is that UID. Add any field, such as `admin: true`.
 
-They see a **Users** button after refreshing the site. To undo it, delete the document.
+They see **All users** in the menu under their name after refreshing the site. To undo it, delete the document.
 
 ## Update the catalog
 

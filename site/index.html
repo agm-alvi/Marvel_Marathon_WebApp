@@ -32,7 +32,7 @@
       <button id="auth-submit" class="primary">Log in</button>
       <button id="auth-toggle" type="button" class="link">New here? Create an account</button>
       <button id="auth-reset" type="button" class="link">Forgot password?</button>
-      <p class="hint">The site admin can see your name, email and watch totals.</p>
+      <p class="hint">Others can find you by name or email, and friends can see your watchlist. The site admin can see your name, email and watch totals.</p>
     </form>
   </main>
 
@@ -40,10 +40,13 @@
     <header class="top">
       <h1>Marvel Marathon</h1>
       <div class="account">
-        <span id="username"></span>
-        <button id="open-admin" class="link" hidden>Users</button>
-        <button id="open-password" class="link">Change password</button>
-        <button id="logout" class="link">Log out</button>
+        <button id="open-watchlist" class="page-link">Watchlist</button>
+        <button id="open-friends" class="page-link">Friends</button>
+        <button id="open-notices" class="bell" popovertarget="notices" aria-label="Notifications">
+          <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M6 17V11a6 6 0 0 1 12 0v6l2 2H4zM10 21h4M12 3v2" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>
+          <span id="notice-count" hidden></span>
+        </button>
+        <button id="open-menu" class="page-link" popovertarget="menu"><span id="username"></span> <span aria-hidden="true">▾</span></button>
       </div>
     </header>
 
@@ -71,7 +74,7 @@
         <h2 id="list-title" class="sr-only">Titles</h2>
         <div class="toolbar">
           <input id="search" type="search" placeholder="Search title, year or company" aria-label="Search title, year or company">
-          <div id="statuses" role="group" aria-label="Filter by status"></div>
+          <div id="statuses" class="segments" role="group" aria-label="Filter by status"></div>
           <select id="filter-company" aria-label="Filter by production company"></select>
           <select id="sort" aria-label="Sort titles"></select>
         </div>
@@ -82,6 +85,53 @@
       <p id="running-total" hidden></p>
     </main>
 
+    <main id="friends" hidden>
+      <h2>Friends</h2>
+      <p id="verify" class="notice" hidden>Confirm your email address so friends can find you by it.
+        <button id="send-verification" class="link">Send me a link</button></p>
+
+      <section aria-labelledby="add-title">
+        <h3 id="add-title">Add a friend</h3>
+        <form id="friend-search" role="search">
+          <input name="query" type="search" placeholder="Name or email" aria-label="Name or email" autocomplete="off" maxlength="100" required>
+          <button class="primary">Search</button>
+        </form>
+        <ul id="results" class="people" aria-live="polite" hidden></ul>
+      </section>
+
+      <section id="incoming" aria-labelledby="incoming-title" hidden>
+        <h3 id="incoming-title">Friend requests</h3>
+        <ul id="incoming-list" class="people"></ul>
+      </section>
+
+      <section aria-labelledby="friends-title">
+        <h3 id="friends-title">Your friends</h3>
+        <p id="no-friends">No friends yet. Search for someone above to send them a request.</p>
+        <ul id="friend-list" class="people"></ul>
+      </section>
+
+      <section id="sent" aria-labelledby="sent-title" hidden>
+        <h3 id="sent-title">Sent requests</h3>
+        <ul id="sent-list" class="people"></ul>
+      </section>
+      <p class="hint">Friends can see each other's watchlists. Anyone who is logged in can find you by name.</p>
+    </main>
+
+    <main id="compare" hidden>
+      <button id="compare-back" class="link">All friends</button>
+      <h2 id="compare-title"></h2>
+      <p id="compare-loading" hidden>Loading their watchlist</p>
+      <div id="compare-body">
+      <table id="compare-totals"></table>
+      <div class="compare-tools">
+        <div id="compare-filters" class="segments" role="group" aria-label="Filter titles"></div>
+        <select id="compare-category" aria-label="Category"></select>
+      </div>
+      <div id="compare-list"></div>
+      <p id="compare-empty" hidden>No titles here.</p>
+      </div>
+    </main>
+
     <main id="admin" hidden>
       <h2>Users</h2>
       <p id="admin-summary"></p>
@@ -90,6 +140,18 @@
       </div>
       <p class="hint">Each cell shows time watched, then titles watched out of the total. Show lengths are estimates.</p>
     </main>
+  </div>
+
+  <div id="menu" class="popover" popover>
+    <button id="open-admin" hidden>All users</button>
+    <button id="open-password">Change password</button>
+    <button id="logout">Log out</button>
+  </div>
+
+  <div id="notices" class="popover" popover aria-labelledby="notices-title">
+    <h2 id="notices-title">Notifications</h2>
+    <p id="no-notices">Nothing yet. You will see friend requests here, and what your friends finish watching.</p>
+    <ul id="notice-list"></ul>
   </div>
 
   <dialog id="password-dialog" aria-labelledby="password-title">

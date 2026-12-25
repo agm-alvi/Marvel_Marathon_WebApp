@@ -3,32 +3,112 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Admins are added by hand in the Firebase console: collection "admins", document ID = the user's UID.
-    function isAdmin() {
-      return exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    function signedIn() {
+      return request.auth != null;
     }
 
     function isOwner(uid) {
-      return request.auth != null && request.auth.uid == uid;
+      return signedIn() && request.auth.uid == uid;
     }
 
+    // Admins are added by hand in the Firebase console: collection "admins", document ID = the user's UID.
+    function isAdmin() {
+      return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    // Two users share one friendship document. Its ID is both UIDs in alphabetical order.
+    function pairId(a, b) {
+      return a < b ? a + '_' + b : b + '_' + a;
+    }
+
+    function isFriend(uid) {
+      return signedIn()
+        && exists(/databases/$(database)/documents/friendships/$(pairId(uid, request.auth.uid)))
+        && get(/databases/$(database)/documents/friendships/$(pairId(uid, request.auth.uid))).data.status == 'accepted';
+    }
+
+    function isName(name) {
+      return name is string && name.size() > 0 && name.size() <= 40;
+    }
+
+    // A user's watchlist. Friends can read it, so it holds no email address.
+    // "email" is only accepted because lists made before friends existed still have it.
     function isValidUser(user) {
-      return user.keys().hasOnly(['name', 'email', 'joined', 'updated', 'statuses'])
-        && user.keys().hasAll(['name', 'email', 'joined', 'updated', 'statuses'])
-        && user.name is string && user.name.size() > 0 && user.name.size() <= 40
-        && user.email == request.auth.token.email
+      return user.keys().hasOnly(['name', 'email', 'joined', 'updated', 'statuses', 'finished'])
+        && user.keys().hasAll(['name', 'joined', 'updated', 'statuses'])
+        && isName(user.name)
+        && user.get('email', request.auth.token.email) == request.auth.token.email
         && user.updated == request.time
         && user.statuses is map && user.statuses.size() <= 1000
-        && user.statuses.values().hasOnly(['Watched', 'In progress']);
+        && user.statuses.values().hasOnly(['Watched', 'In progress'])
+        && user.get('finished', {}) is map && user.get('finished', {}).size() <= 1000;
     }
 
     match /users/{uid} {
-      allow get: if isOwner(uid) || (request.auth != null && isAdmin());
-      allow list: if request.auth != null && isAdmin();
+      allow get: if isOwner(uid) || isFriend(uid) || isAdmin();
+      allow list: if isAdmin();
       allow create: if isOwner(uid) && isValidUser(request.resource.data)
         && request.resource.data.joined == request.time;
       allow update: if isOwner(uid) && isValidUser(request.resource.data)
         && request.resource.data.joined == resource.data.joined;
+    }
+
+    // What everyone who is logged in can search: names only, a few at a time.
+    match /profiles/{uid} {
+      allow get: if signedIn();
+      allow list: if signedIn() && request.query.limit <= 20;
+      allow create, update: if isOwner(uid)
+        && request.resource.data.keys().hasOnly(['name', 'terms'])
+        && isName(request.resource.data.name)
+        && request.resource.data.terms is list && request.resource.data.terms.size() <= 60;
+    }
+
+    // Finds a user by exact email. Only admins can list these. Unconfirmed addresses can't be looked up,
+    // so nobody can pose as the owner of someone else's email.
+    match /emails/{email} {
+      allow get: if signedIn() && (resource == null || resource.data.verified || resource.data.uid == request.auth.uid);
+      allow list: if isAdmin();
+      allow create, update: if signedIn()
+        && email == request.auth.token.email.lower()
+        && request.resource.data.keys().hasOnly(['uid', 'name', 'verified'])
+        && request.resource.data.uid == request.auth.uid
+        && isName(request.resource.data.name)
+        && request.resource.data.verified == request.auth.token.email_verified;
+    }
+
+    match /friendships/{id} {
+      function isValidRequest(request_) {
+        let other = request_.users[0] == request.auth.uid ? request_.users[1] : request_.users[0];
+        return request_.keys().hasOnly(['users', 'from', 'names', 'status', 'created', 'updated'])
+          && request_.users is list && request_.users.size() == 2
+          && request_.from == request.auth.uid && request.auth.uid in request_.users
+          && other != request.auth.uid
+          && id == pairId(request.auth.uid, other)
+          && request_.names.keys().hasOnly(request_.users)
+          && isName(request_.names[request.auth.uid]) && isName(request_.names[other])
+          && request_.status == 'pending'
+          && request_.created == request.time && request_.updated == request.time
+          && exists(/databases/$(database)/documents/profiles/$(other));
+      }
+
+      allow get: if signedIn() && (resource == null || request.auth.uid in resource.data.users);
+      allow list: if signedIn() && request.auth.uid in resource.data.users;
+      allow create: if signedIn() && isValidRequest(request.resource.data);
+      // Only the person who was asked can accept.
+      allow update: if signedIn() && request.auth.uid in resource.data.users
+        && request.auth.uid != resource.data.from
+        && resource.data.status == 'pending' && request.resource.data.status == 'accepted'
+        && request.resource.data.updated == request.time
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updated']);
+      // Either person can cancel, decline or unfriend.
+      allow delete: if signedIn() && request.auth.uid in resource.data.users;
+    }
+
+    // When the user last opened their notifications.
+    match /private/{uid} {
+      allow get: if isOwner(uid);
+      allow create, update: if isOwner(uid) && request.resource.data.keys().hasOnly(['seen'])
+        && request.resource.data.seen == request.time;
     }
 
     // Lets the site check whether to show the Users page. Nobody can make themselves an admin.
