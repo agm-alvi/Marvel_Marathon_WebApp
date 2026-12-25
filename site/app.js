@@ -312,7 +312,7 @@ function renderHeadline() {
   const announced = collection === ANNOUNCED;
   const group = titles.filter((title) => inTab(title) && (announced || isReleased(title)));
   const total = totals(group);
-  $("time").hidden = $("strip").hidden = announced;
+  $("time").hidden = $("progress-map").hidden = announced;
   if (announced) {
     $("total-watched").textContent = total.count;
     $("total-detail").textContent = "titles on the way. You can mark them once they are out.";
@@ -326,11 +326,20 @@ function renderHeadline() {
   $("time-detail").textContent = `watched, ${formatDuration(total.remainingHours)} to go`;
   $("running-total").textContent =
     `${collection || "All titles"}: ${total.watched} of ${total.count} watched, ${formatDuration(total.watchedHours)}`;
-  $("strip").replaceChildren(...group.map((title) => {
-    const cell = element("i", { title: `${title.title} (${title.year}): ${title.status}` });
-    cell.dataset.status = title.status;
-    return cell;
-  }));
+  $("squares").replaceChildren(...collections().filter((name) => name !== ANNOUNCED && (!collection || name === collection))
+    .map((name) => renderSquares(name, group.filter((title) => title.collection === name))));
+}
+
+/** One square per title, oldest first, filling each column from the top. */
+function renderSquares(name, group) {
+  const watched = group.filter((title) => title.status === "Watched").length;
+  return element("section", {},
+    element("h3", {}, name, element("span", { textContent: `${watched}/${group.length}` })),
+    element("div", { className: "squares" }, ...group.map((title) => {
+      const square = element("i", { title: `${title.title} (${title.year}): ${title.status}` });
+      square.dataset.status = title.status;
+      return square;
+    })));
 }
 
 /** Titles already started come first, then the next ones not watched yet. */
