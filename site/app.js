@@ -22,10 +22,10 @@ let registering = false;
 
 // ---------- Catalog ----------
 
-/** Loads catalog.json. Categories keep their order in the file; titles inside each are sorted by year. */
+/** Loads marvel_catalog.json. Categories keep their order in the file; titles inside each are sorted by year. */
 async function loadCatalog() {
-  const response = await fetch("catalog.json");
-  if (!response.ok) throw new Error(`catalog.json: ${response.status}`);
+  const response = await fetch("marvel_catalog.json");
+  if (!response.ok) throw new Error(`marvel_catalog.json: ${response.status}`);
   const entries = await response.json();
   const order = [...new Set(entries.map((entry) => entry.collection))];
   return entries

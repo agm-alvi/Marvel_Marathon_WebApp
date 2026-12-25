@@ -4,7 +4,7 @@ Track which Marvel films, shows and specials you have watched, and how many hour
 Based on `Marvel_Watch_Tracker.xlsx`.
 
 - **Site:** plain HTML, CSS and JavaScript in `site`, published by GitHub Pages. There is no server and no build step.
-- **Titles:** `site/catalog.json`. Edit it on GitHub and the site updates within a few minutes.
+- **Titles:** `site/marvel_catalog.json`. Edit it on GitHub and the site updates within a few minutes.
 - **Accounts and progress:** Firebase Authentication and Firestore. `firestore.rules` decides who can read and write what.
   **Pushing to GitHub does not publish it.** After changing it, paste it into the Firebase console again (step 5 below), before pushing the site.
 
