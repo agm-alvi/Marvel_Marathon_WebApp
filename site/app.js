@@ -336,11 +336,24 @@ function renderSquares(name, group) {
   return element("section", {},
     element("h3", {}, name, element("span", { textContent: `${watched}/${group.length}` })),
     element("div", { className: "squares" }, ...group.map((title) => {
-      const square = element("i", { title: `${title.title} (${title.year}): ${describeProgress(title)}` });
+      const square = element("i", { title: `${title.title} (${title.year}): ${describeProgress(title)}`, onclick: () => showTitle(title) });
       square.dataset.status = title.status;
       square.style.setProperty("--done", `${title.percent}%`);
       return square;
     })));
+}
+
+/** Scrolls to a title in the list and highlights it for a moment. Filters that hide it are cleared. */
+function showTitle(title) {
+  if (!title.row?.isConnected) {
+    status = $("search").value = $("filter-company").value = "";
+    renderStatuses();
+    renderList();
+  }
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  title.row.scrollIntoView({ block: "center", behavior: calm ? "auto" : "smooth" });
+  title.row.querySelector(".tick").focus({ preventScroll: true });
+  title.row.animate([{ background: "#ffe08a" }, { background: "#ffe08a", offset: .7 }, { background: "transparent" }], 5000);
 }
 
 /** Titles already started come first, then the next ones not watched yet. */

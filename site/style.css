@@ -9,6 +9,7 @@
   --red: #c8102e;
   --yellow: #ffc72c;
   --rest: #6fbfdc; /* The part of a started title that is still to watch. */
+  --page: 1600px; /* Widest the page gets. */
   --display: Bahnschrift, "Roboto Condensed", "Arial Narrow", "Helvetica Neue", sans-serif;
   color-scheme: light;
 }
@@ -60,7 +61,7 @@ form label { display: grid; gap: 4px; font-weight: 600; }
 #auth-info:empty { display: none; }
 
 /* Page */
-.top, #tracker > main { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+.top, #tracker > main { max-width: var(--page); margin: 0 auto; padding: 0 24px; }
 .top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 24px; padding-block: 18px; }
 .account { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; font-size: .95rem; }
 #username { display: inline-block; max-width: min(220px, 22vw); overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; white-space: nowrap; }
@@ -143,9 +144,8 @@ form label { display: grid; gap: 4px; font-weight: 600; }
 
 /* Category tabs */
 nav { border-bottom: 2px solid var(--ink); }
-#tabs { display: flex; gap: 4px; max-width: 1080px; margin: 0 auto; padding: 0 24px; overflow-x: auto; scrollbar-width: none; }
+#tabs { display: flex; flex-wrap: wrap; gap: 0 4px; max-width: var(--page); margin: 0 auto; padding: 0 24px 0 8px; overflow-x: auto; scrollbar-width: none; }
 #tabs button { flex: none; padding: 8px 16px 10px; border: 0; background: none; text-align: left; line-height: 1.25; }
-#tabs button:first-child { margin-left: -16px; }
 #tabs b { display: block; font-family: var(--display); font-stretch: condensed; font-size: 1.15rem; }
 #tabs span { font-size: .85rem; color: var(--soft); font-variant-numeric: tabular-nums; }
 #tabs button:hover { background: #e3f0f5; }
@@ -166,6 +166,9 @@ nav { border-bottom: 2px solid var(--ink); }
   background: linear-gradient(to top, var(--yellow) clamp(15%, var(--done, 50%), 85%), var(--rest) 0);
 }
 .squares i[data-status="Watched"], .legend i[data-status="Watched"] { background: var(--red); }
+.squares i { cursor: pointer; transition: scale .12s; }
+.squares i:hover { position: relative; scale: 1.5; outline: 2px solid var(--ink); }
+.squares i:active { scale: 1.3; }
 .legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 14px; color: var(--soft); font-size: .85rem; }
 .legend i { width: 12px; height: 12px; }
 .legend i:not(:first-child) { margin-left: 10px; }
@@ -261,6 +264,11 @@ dialog::backdrop { background: rgb(21 23 28 / .5); }
 #toast:has(#toast-text:empty) { visibility: hidden; }
 #toast button { flex: none; min-height: 36px; padding: 4px 10px; border: 0; background: none; color: var(--yellow); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 
+@media (min-width: 1300px) {
+  #list ul { display: grid; grid-template-columns: 1fr 1fr; column-gap: 56px; }
+  .title { align-content: start; } /* Stays at the top when the seasons next to it are open. */
+  #friends > *, #compare-body { max-width: 1080px; } /* Rows of names and buttons are hard to follow when wider. */
+}
 @media (max-width: 960px) {
   .toolbar { grid-template-columns: 1fr 190px 160px; }
   #statuses { grid-column: 1 / -1; grid-row: 2; }
@@ -274,7 +282,7 @@ dialog::backdrop { background: rgb(21 23 28 / .5); }
   #open-notices { margin-left: auto; }
   .compare-tools > * { width: 100%; }
   .compare-head, #compare-list li { grid-template-columns: 1fr 56px 56px; }
-  #tabs { padding-inline: 16px; }
+  #tabs { flex-wrap: nowrap; padding-inline: 0 16px; }
   #headline { margin-top: 16px; }
   #headline strong { font-size: 2.5rem; }
   #running-total { margin-inline: -16px; padding-inline: 16px; }
